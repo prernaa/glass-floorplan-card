@@ -7,7 +7,7 @@ Object.assign(STR.en, {
   ed_floors: 'Floors', ed_floor: 'Floor', ed_floorN: (n) => `Floor ${n}`, ed_addFloor: 'Add floor', ed_floorAdded: (n) => `${n} added – draw its rooms`,
   ed_floorLead: 'Each floor has its own rooms, windows and devices. Layers and tiles are shared by all floors.',
   ed_haFloor: 'Home Assistant floor', ed_noHaFloor: '— none —',
-  ed_haFloorHelp: 'Rooms from areas, the area list and new devices then only use the areas on this floor.',
+  ed_haFloorHelp: 'Rooms from areas then uses only the areas on this floor, and they come first in the area list. Areas of other floors (a staircase, a deck …) can still be linked to rooms here.', ed_areasOther: 'Other floors',
   ed_floorEarlier: 'Move left', ed_floorLater: 'Move right', ed_floorDelete: 'Delete floor',
   ed_floorDelTitle: 'Delete this floor?', ed_floorDelText: 'Its rooms, windows and devices on the plan are removed. The other floors stay.',
   ed_floorDeleted: 'Floor deleted', ed_floorEdit: 'Floor settings',
@@ -16,7 +16,7 @@ Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floor: 'Etage', ed_floorN: (n) => `Etage ${n}`, ed_addFloor: 'Etage hinzufügen', ed_floorAdded: (n) => `${n} hinzugefügt – zeichne ihre Räume`,
   ed_floorLead: 'Jede Etage hat eigene Räume, Fenster und Geräte. Ebenen und Kacheln gelten für alle Etagen.',
   ed_haFloor: 'Etage in Home Assistant', ed_noHaFloor: '— keine —',
-  ed_haFloorHelp: 'Räume aus Bereichen, die Bereichsliste und neue Geräte nutzen dann nur die Bereiche dieser Etage.',
+  ed_haFloorHelp: 'Räume aus Bereichen nutzt dann nur die Bereiche dieser Etage, und sie stehen in der Bereichsliste oben. Bereiche anderer Etagen (Treppe, Terrasse …) lassen sich hier trotzdem mit Räumen verbinden.', ed_areasOther: 'Andere Etagen',
   ed_floorEarlier: 'Nach links', ed_floorLater: 'Nach rechts', ed_floorDelete: 'Etage löschen',
   ed_floorDelTitle: 'Diese Etage löschen?', ed_floorDelText: 'Ihre Räume, Fenster und Geräte im Plan werden entfernt. Die anderen Etagen bleiben.',
   ed_floorDeleted: 'Etage gelöscht', ed_floorEdit: 'Etage einstellen',
@@ -92,10 +92,10 @@ Object.assign(GfcEditor.prototype, {
     for (const r of this._c.rooms) { const f = r.area && h.areas?.[r.area]?.floor_id; if (f) n[f] = (n[f] || 0) + 1; }
     return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   },
-  /* areas the editor offers: with a linked Home Assistant floor only the areas on it */
-  _floorAreas(list) {
+  /* an area on the Home Assistant floor this floor is linked to (without a link every area counts as here) */
+  _areaHere(a) {
     const fid = this._floorEntry()?.floor_id;
-    return fid ? list.filter((a) => a.floor_id === fid) : list;
+    return !fid || a?.floor_id === fid;
   },
 
   /* ---------------------------------------------------------------- the floor switch in the top bar */
