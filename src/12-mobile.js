@@ -152,7 +152,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4;
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;

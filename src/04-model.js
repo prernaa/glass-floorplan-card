@@ -183,6 +183,66 @@ const rectArea = (r) => (r[2] - r[0]) * (r[3] - r[1]);
 const inRect = (r, [x, y], m = 0) => x >= r[0] - m && x <= r[2] + m && y >= r[1] - m && y <= r[3] + m;
 const rectDist = (r, [x, y]) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
 const center = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+/* ---------------------------------------------------------------- Rooms made of several rectangles (L shapes …)
+ * A room is `rect`, plus `parts` – more rectangles that belong to it. The outline of all of them: the covered cells
+ * of a grid through their edges, the border traced clockwise (screen coordinates, the room on the right). */
+const inShape = (r, pt, m = 0) => r.parts.some((q) => inRect(q, pt, m));
+const shapeDist = (r, pt) => Math.min(...r.parts.map((q) => rectDist(q, pt)));
+function shapeOutline(rects) {
+  const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rects.flatMap((r) => [r[1], r[3]]))].sort((a, b) => a - b);
+  const cov = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1
+    && rects.some((r) => r[0] <= xs[i] && r[2] >= xs[i + 1] && r[1] <= ys[j] && r[3] >= ys[j + 1]);
+  const next = new Map(), key = (p) => `${p[0]},${p[1]}`;
+  const add = (a, b) => { const k = key(a); if (!next.has(k)) next.set(k, []); next.get(k).push([a, b]); };
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+    if (!cov(i, j)) continue;
+    const x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1];
+    if (!cov(i, j - 1)) add([x0, y0], [x1, y0]);
+    if (!cov(i + 1, j)) add([x1, y0], [x1, y1]);
+    if (!cov(i, j + 1)) add([x1, y1], [x0, y1]);
+    if (!cov(i - 1, j)) add([x0, y1], [x0, y0]);
+  }
+  // follow the edges into loops, keep the longest (a hole in the middle is not drawn)
+  let best = [];
+  for (;;) {
+    const startK = [...next.keys()].find((k) => next.get(k).length);
+    if (!startK) break;
+    const loop = [];
+    let e = next.get(startK).shift();
+    for (let n = 0; e && n < 4000; n++) {
+      loop.push(e[0]);
+      const l = next.get(key(e[1]));
+      e = l?.length ? l.shift() : null;
+    }
+    if (loop.length > best.length) best = loop;
+  }
+  // only the corners
+  return best.filter((p, i) => {
+    const a = best[(i - 1 + best.length) % best.length], b = best[(i + 1) % best.length];
+    return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]));
+  });
+}
+/* the outline moved inwards by d (the half wall gap), its corners rounded with radius rad */
+function shapePath(rects, d, rad) {
+  const P = shapeOutline(rects), n = P.length;
+  if (n < 4) return [];
+  const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const Q = P.map((p, i) => {
+    const a = dir(P[(i - 1 + n) % n], p), b = dir(p, P[(i + 1) % n]);
+    // the room lies right of every edge: its inward normal is (-dy, dx)
+    return [p[0] + (-a[1] + -b[1]) * d, p[1] + (a[0] + b[0]) * d];
+  });
+  const out = [];
+  Q.forEach((v, i) => {
+    const p = Q[(i - 1 + n) % n], q = Q[(i + 1) % n];
+    const r = Math.min(rad, Math.hypot(v[0] - p[0], v[1] - p[1]) / 2, Math.hypot(q[0] - v[0], q[1] - v[1]) / 2);
+    const a = dir(p, v), b = dir(v, q), s = [v[0] - a[0] * r, v[1] - a[1] * r], e = [v[0] + b[0] * r, v[1] + b[1] * r];
+    for (const t of [0, 0.2, 0.4, 0.6, 0.8, 1]) out.push([(1 - t) ** 2 * s[0] + 2 * (1 - t) * t * v[0] + t * t * e[0], (1 - t) ** 2 * s[1] + 2 * (1 - t) * t * v[1] + t * t * e[1]]);
+  });
+  return out;
+}
+
 function bboxOf(rects) {
   if (!rects.length) return null;
   return rects.reduce((b, r) => [Math.min(b[0], r[0]), Math.min(b[1], r[1]), Math.max(b[2], r[2]), Math.max(b[3], r[3])], [Infinity, Infinity, -Infinity, -Infinity]);
@@ -198,7 +258,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -206,6 +266,38 @@ function rotateModel(M, dir) {
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   M.rot = dir;
+}
+
+/* ---------------------------------------------------------------- Floors
+ * `floors:` holds one plan per level of the home. Each floor carries its own drawing (rooms, windows, doors, front door,
+ * devices, template picture) and may also carry its own tile positions, phone settings, door opener or vacuum; whatever
+ * a floor does not set comes from the top of the configuration (layers, tiles, weather … are shared by all floors).
+ * `floor_id` links a floor to a Home Assistant floor (the editor then offers only that floor's areas). */
+const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'underlay'];
+const FLOOR_OWN_KEYS = [...FLOOR_PLAN_KEYS, 'scale', 'widgets', 'mobile', 'door', 'vacuum'];
+const FLOOR_META = ['id', 'name', 'icon', 'floor_id'];
+/* a front door opener or vacuum set for the whole card belongs to the first floor only */
+const FLOOR_FIRST_ONLY = ['door', 'vacuum'];
+function floorList(cfg) {
+  const ids = new Set();
+  return (Array.isArray(cfg?.floors) ? cfg.floors : []).filter((f) => f && typeof f === 'object').map((f, i) => {
+    let id = String(f.id || slug(f.name) || `floor_${i + 1}`);
+    while (ids.has(id)) id += '_';
+    ids.add(id);
+    return { ...f, id, name: f.name || `${i + 1}` };
+  });
+}
+/* the configuration as one floor sees it – a card without floors is returned as it is */
+function configForFloor(cfg, id) {
+  const fl = floorList(cfg);
+  if (!fl.length) return cfg;
+  const f = fl.find((x) => x.id === id) || fl[0];
+  const out = { ...cfg };
+  delete out.floors;
+  for (const k of FLOOR_PLAN_KEYS) delete out[k];
+  if (f !== fl[0]) for (const k of FLOOR_FIRST_ONLY) delete out[k];
+  for (const [k, v] of Object.entries(f)) if (!FLOOR_META.includes(k)) out[k] = v;
+  return out;
 }
 
 function buildModel(cfg, hass, { mobile = false } = {}) {
@@ -219,8 +311,9 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     let id = String(r.id || slug(r.name) || `room_${i + 1}`);
     while (ids.has(id)) id += '_';
     ids.add(id);
+    const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: rect, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -260,16 +353,16 @@ function finishModel(M, hass, mobile) {
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
   for (const r of M.rooms) {
-    r.m2 = r.m2 || (rectArea(r.r) * M.scale * M.scale) / 1e4;
+    r.m2 = r.m2 || (r.parts.reduce((s, q) => s + rectArea(q), 0) * M.scale * M.scale) / 1e4;
   }
   // devices → room (explicit, else the room under the marker, else the nearest one)
   const byId = Object.fromEntries(M.rooms.map((r) => [r.id, r]));
   const roomFor = (pt, explicit) => {
     if (explicit && byId[explicit]) return explicit;
     if (!pt || !M.rooms.length) return null;
-    const hits = M.rooms.filter((r) => inRect(r.r, pt));
+    const hits = M.rooms.filter((r) => inShape(r, pt));
     if (hits.length) return hits.sort((a, b) => rectArea(a.r) - rectArea(b.r))[0].id;
-    return M.rooms.slice().sort((a, b) => rectDist(a.r, pt) - rectDist(b.r, pt))[0].id;
+    return M.rooms.slice().sort((a, b) => shapeDist(a, pt) - shapeDist(b, pt))[0].id;
   };
   M.roomAt = (pt) => roomFor(pt);
   for (const e of M.ents) {

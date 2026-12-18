@@ -27,6 +27,38 @@ A window or door contact shows **on its window**, not as a button: when the wind
 - A contact in a room without a drawn window stays a button. Draw the window under **Windows & doors** and it moves there.
 - **Devices that open something** can show there too (*On*): a door opener (button) swings the door open in green for a minute after it was pressed, a lock while it reports *open*, a switch (e.g. a window drive) while it is on. Like contacts they show only there, without a round button.
 
+## Floors
+
+A home with several levels gets one plan per floor. In the editor, click **+** in the top bar to add a floor: the plan so far becomes the first floor, and the new one starts empty at *Template*. Click a floor to edit it, click the floor you are on for its settings (name, Home Assistant floor, order, delete). Linked to a Home Assistant floor, a floor only offers that floor's areas (rooms from areas, the area chips and new devices).
+
+On the dashboard a glass switch above the plan picks the floor; each browser remembers its choice. Layers, tiles, weather and the other settings are shared by all floors; each floor has its own rooms, windows, doors, front door, devices, template picture and tile positions. A door opener or vacuum set for the whole card belongs to the first floor.
+
+```yaml
+floors:
+  - id: ground
+    name: Ground floor
+    floor_id: ground_floor        # optional: Home Assistant floor
+    rooms: [...]
+    windows: [...]
+    entities: [...]
+  - id: upstairs
+    name: Upstairs
+    rooms: [...]
+layers: [...]                     # shared
+```
+
+## L-shaped rooms
+
+A room can be made of several rectangles. Draw the second rectangle as a room next to it, select the first room and click **Merge another room into this**, then tap the other one: it becomes part of the room, with its furniture, and the passage between them goes away. **Split into rectangles** undoes it. On the card the room is one glass shape with one outline, one name and one pop-up.
+
+```yaml
+rooms:
+  - id: living
+    name: Living room
+    rect: [0, 0, 600, 400]                 # the name sits in this rectangle's corner
+    parts: [[0, 400, 300, 700]]            # more rectangles of the same room
+```
+
 ## Modes
 
 Give scenes or scripts the label **Dashboard mode** (or `Dashboard-Modus`) in Home Assistant. They appear under *Mode* with their name and icon. A leading number (`1 Evening`) only sets the order.

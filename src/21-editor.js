@@ -64,10 +64,12 @@ class GfcEditor extends HTMLElement {
     this._onSave = onSave;
     this._onClose = onClose;
     this._vp = viewport || null;
-    this._c = normEditorConfig(deep(config) || {});
-    this._orig = JSON.stringify(this._c);
-    this._origId = planId(cleanConfig(this._c));
-    this._ulOrig = this._c.underlay?.browser_image || null;
+    this._fl = null;
+    this._c = normEditorConfig(this._initFloors(deep(config) || {}));
+    const full = this._fullConfig();
+    this._orig = JSON.stringify(full);
+    this._origId = planId(full);
+    this._ulOrig = ulKeys(full);
     this._ulMem = new Map();
     this._ulNew = new Set();
     // pictures of version 0.1.0 were shared by all cards (and showed up under plans nobody had traced from them)
@@ -117,7 +119,7 @@ class GfcEditor extends HTMLElement {
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);
-    const out = save ? cleanConfig(this._c) : null;
+    const out = save ? this._fullConfig() : null;
     if (save) this._onSave?.(out);
     // next time the editor opens as it was left – unless the changes were thrown away
     if (save || !this._dirty()) this._remember(save ? planId(out) : this._origId);
@@ -129,7 +131,7 @@ class GfcEditor extends HTMLElement {
     this.remove();
   }
 
-  _dirty() { return JSON.stringify(this._c) !== this._orig; }
+  _dirty() { return JSON.stringify(this._fullConfig()) !== this._orig; }
 
   /* what the editor looked like when it was closed, stored under the plan it closed with (a plan changed somewhere
    * else, e.g. in YAML, simply starts fresh); the last few plans are kept */
@@ -184,6 +186,7 @@ class GfcEditor extends HTMLElement {
     <button class="ebtn icon xcancel" title="${esc(t('ed_cancel'))}">${icon('close')}</button>
     <h1>${esc(t('ed_title'))}<small></small></h1>
     <div class="eseg eview">${['laptop', 'phone'].map((m) => `<button data-m="${m}">${icon(m)}<span>${esc(t(`ed_prev_${m}`))}</span></button>`).join('')}</div>
+    <div class="eseg efl" role="tablist" aria-label="${esc(t('ed_floors'))}"></div>
     <i class="esep"></i>
     <button class="ebtn icon undo" title="${esc(t('ed_undo'))}">${icon('undo')}</button>
     <button class="ebtn icon redo" title="${esc(t('ed_redo'))}">${icon('redo')}</button>
@@ -256,6 +259,7 @@ class GfcEditor extends HTMLElement {
       if (this._card && h && this._card.hass !== h) this._card.hass = h;
       if (raw) this._ins?.querySelectorAll('ha-selector, ha-yaml-editor').forEach((el) => { if (el.hass !== raw) el.hass = raw; });
     }, 500);
+    this._renderFloorBar();
     this._syncTop();
   }
 
@@ -637,6 +641,8 @@ class GfcEditor extends HTMLElement {
       const on = this._dropRoom === i;
       const noArea = !r.area && hasAreas && tool === 'rooms';
       html += `<div class="eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
+      // the other rectangles of an L-shaped room: they move it as well
+      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
     });
     // a floor plan waiting to be imported: dashed outlines
     for (const r of this._pending?.rooms || []) html += `<div class="eroom ghost" style="${this._boxPx(r.rect)}"><div class="en"><b>${esc(r.name)}</b></div></div>`;
@@ -781,6 +787,7 @@ class GfcEditor extends HTMLElement {
     if (s.t === 'wid') return this._widRect(s.k);
     if (s.t === 'tile') return this._tileById(s.id);
     if (s.t === 'ul') return c.underlay?.rect ? c.underlay : null;
+    if (s.t === 'floor') return this._floorEntry();
     return null;
   }
 
@@ -797,14 +804,13 @@ class GfcEditor extends HTMLElement {
   _wallAt(p) {
     const tol = 16 / this._z();
     let best = null;
-    this._c.rooms.forEach((r) => {
-      const [a, b, c, d] = r.rect;
+    this._c.rooms.forEach((r) => [r.rect, ...(r.parts || [])].forEach(([a, b, c, d]) => {
       const edges = [[a, b, c, b], [a, d, c, d], [a, b, a, d], [c, b, c, d]];
       for (const s of edges) {
         const dist = segDist(s, p);
         if (dist < tol && (!best || dist < best.d)) best = { s, d: dist };
       }
-    });
+    }));
     return best?.s || null;
   }
   _openingOn(wall, p, len) {
@@ -863,9 +869,9 @@ class GfcEditor extends HTMLElement {
       const i = +el.dataset.i;
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
-      const R = this._c.rooms[i].rect;
+      const R = this._c.rooms[i].rect, PR = [R, ...(this._c.rooms[i].parts || [])], inR = (p) => PR.some((q) => inRect(q, p));
       // everything inside the room moves along with it
-      const ents = this._c.entities.map((x, j) => (x.at && inRect(R, x.at) ? j : -1)).filter((j) => j >= 0);
+      const ents = this._c.entities.map((x, j) => (x.at && inR(x.at) ? j : -1)).filter((j) => j >= 0);
       const onWall = (s) => { const q = normSeg(s); return q && ((segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1)); };
       const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
@@ -914,6 +920,12 @@ class GfcEditor extends HTMLElement {
 
   _sameSel(s) { const o = this._s; return !!o && o.t === s.t && o.i === s.i && o.r === s.r && o.k === s.k; }
   _select(s, tool) {
+    // merging: the room tapped next becomes part of the chosen one
+    if (this._merge != null) {
+      const a = this._merge;
+      this._merge = null;
+      if (s?.t === 'room' && s.i !== a) { this._mergeRooms(a, s.i); return; }
+    }
     const changedTool = tool && this._tool !== tool;
     if (changedTool) this._tool = tool;
     const same = !this._tilePick && (JSON.stringify(s) === JSON.stringify(this._s) || (s?.t === 'room' && this._s?.t === 'room' && s.i === this._s.i));
@@ -981,6 +993,7 @@ class GfcEditor extends HTMLElement {
       const ddx = nx - o[0], ddy = ny - o[1];
       const room = c.rooms[d.i];
       room.rect = [nx, ny, nx + w, ny + h];
+      room.parts = (d.orig.parts || []).map((q) => [q[0] + ddx, q[1] + ddy, q[2] + ddx, q[3] + ddy]);
       room.furniture = (d.orig.furniture || []).map((f) => shiftFurn(f, ddx, ddy));
       for (const [j, at] of d.ents) c.entities[j].at = [r0(at[0] + ddx), r0(at[1] + ddy)];
       for (const [x, at] of d.hints) x.at = [r0(at[0] + ddx), r0(at[1] + ddy)];
@@ -1117,7 +1130,7 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'room') {
         for (const x of this._hints) if (inRect(o.rect, x.at)) x.at = [x.at[0] + dx, x.at[1] + dy];
-        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
+        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; o.parts = (o.parts || []).map((q) => [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
       }
       else if (s.t === 'furn') setFurnRect(o, normFurn(o).r.map((v, i) => v + (i % 2 ? dy : dx)));
       else if (s.t === 'open') this._setOpening(s, shiftSeg(normSeg(o), dx, dy));
@@ -1199,8 +1212,8 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'furn') { const f = deep(o); setFurnRect(f, normFurn(f).r.map((v) => v + 20)); c.rooms[s.r].furniture.push(f); this._s = { t: 'furn', r: s.r, i: c.rooms[s.r].furniture.length - 1 }; }
       else if (s.t === 'room') {
-        const R = o.rect, w = R[2] - R[0];
-        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[2], R[1], R[2] + w, R[3]], furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
+        const B = bboxOf([o.rect, ...(o.parts || [])]), R = o.rect, w = B[2] - B[0];
+        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[0] + w, R[1], R[2] + w, R[3]], parts: (o.parts || []).map((q) => [q[0] + w, q[1], q[2] + w, q[3]]), furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
         this._s = { t: 'room', i: c.rooms.length - 1 };
       }
     });
@@ -1528,10 +1541,10 @@ class GfcEditor extends HTMLElement {
   }
   /* on closing: the picture of the plan that stays is kept, pictures no plan names any more are removed */
   _tidyUnderlays(cfg, saved) {
-    const key = cfg?.underlay?.browser_image || null;
-    if (key && this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
-    for (const k of this._ulNew) if (k !== key) lsDel(UL_STORE + k);
-    if (saved && this._ulOrig && this._ulOrig !== key) lsDel(UL_STORE + this._ulOrig);
+    const keys = ulKeys(cfg);
+    for (const key of keys) if (this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
+    for (const k of this._ulNew) if (!keys.includes(k)) lsDel(UL_STORE + k);
+    if (saved) for (const k of this._ulOrig) if (!keys.includes(k)) lsDel(UL_STORE + k);
   }
   _readImage(file) {
     if (!file || !file.type.startsWith('image/')) return;
@@ -1590,8 +1603,11 @@ class GfcEditor extends HTMLElement {
 }
 
 /* ---------------------------------------------------------------- helpers shared by editor and auto setup */
+/* the template pictures a configuration names (one per floor) */
+const ulKeys = (c) => [c?.underlay, ...(Array.isArray(c?.floors) ? c.floors : []).map((f) => f?.underlay)].map((u) => u?.browser_image).filter(Boolean);
 function normEditorConfig(c) {
-  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => ({ ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: normRect(r.rect).map(r0), furniture: Array.isArray(r.furniture) ? r.furniture : [] }));
+  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => ({ ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: normRect(r.rect).map(r0), furniture: Array.isArray(r.furniture) ? r.furniture : [],
+    parts: (Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean).map((q) => q.map(r0)) }));
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
@@ -1612,7 +1628,7 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
   if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
