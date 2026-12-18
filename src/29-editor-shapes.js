@@ -2,13 +2,21 @@
  * A room can be made of several rectangles: draw them as rooms, then merge one into the other (its rectangle becomes
  * one of the room's `parts`, its furniture comes along). Splitting turns the parts into rooms of their own again. */
 
+const ROOM_ICONS = ['sofa', 'bed', 'table', 'desk', 'fridge', 'bath', 'shower', 'toilet', 'washer', 'stairs', 'tv', 'book', 'coffee', 'sprout', 'car', 'home', 'sun', 'door'].filter((k) => ICONS[k]);
+
 Object.assign(STR.en, {
+  ed_theme: 'Look', ed_theme_dark: 'Dark', ed_theme_light: 'Light', ed_theme_help: 'Auto follows the dark mode of Home Assistant on each device.',
+  ed_roomIcon: 'Icon', ed_roomIconHelp: 'A glass symbol above, or any Home Assistant icon such as mdi:stairs.', ed_roomShow: 'Show',
+  ed_show_name: 'Name', ed_show_icon: 'Icon', ed_show_both: 'Both',
   ed_shape: 'Shape', ed_shapeHelp: 'For an L-shaped room: draw the second rectangle as a room next to it, then merge it in here.',
   ed_shapeHelp2: 'This room is made of several rectangles. Split it to edit them one by one.',
   ed_merge: 'Merge another room into this', ed_mergeTap: 'Now tap the room to merge in', ed_split: 'Split into rectangles',
   ed_merged: (n) => `${n} merged in`, ed_mergeTouch: 'Only rooms that touch can be merged', ed_splitDone: (n) => `Split into ${n} rooms`,
 });
 Object.assign(STR.de, {
+  ed_theme: 'Aussehen', ed_theme_dark: 'Dunkel', ed_theme_light: 'Hell', ed_theme_help: 'Automatisch folgt dem Dunkelmodus von Home Assistant auf jedem Gerät.',
+  ed_roomIcon: 'Symbol', ed_roomIconHelp: 'Ein Glas-Symbol oben oder ein Home-Assistant-Symbol wie mdi:stairs.', ed_roomShow: 'Zeigen',
+  ed_show_name: 'Name', ed_show_icon: 'Symbol', ed_show_both: 'Beides',
   ed_shape: 'Form', ed_shapeHelp: 'Für einen L-förmigen Raum: zeichne das zweite Rechteck als Raum daneben und füge es hier hinzu.',
   ed_shapeHelp2: 'Dieser Raum besteht aus mehreren Rechtecken. Teile ihn, um sie einzeln zu bearbeiten.',
   ed_merge: 'Anderen Raum hinzufügen', ed_mergeTap: 'Tippe jetzt auf den Raum, der dazukommt', ed_split: 'In Rechtecke teilen',

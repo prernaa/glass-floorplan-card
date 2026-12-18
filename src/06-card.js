@@ -118,10 +118,19 @@ class GlassFloorplanCard extends HTMLElement {
     else if (first) this._rebuild();
     if (!this._fcSub) this._subscribeForecast();
     this._loadLabels();
+    this._applyTheme();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
+  /* theme: dark (default) | light | auto (follows Home Assistant's dark mode, else the device) */
+  _applyTheme() {
+    if (!this._root) return;
+    const th = this._config?.theme || 'dark';
+    const dm = this._hass?.themes?.darkMode;
+    const light = th === 'light' || (th === 'auto' && (dm != null ? !dm : !matchMedia('(prefers-color-scheme: dark)').matches));
+    this._root.classList.toggle('lt', light);
+  }
 
   _useLang() {
     const h = this._hass, c = this._config.language;
@@ -238,8 +247,9 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
       }).join('');
       const sh = this._shapeOf(r);
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -274,7 +284,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -289,7 +299,7 @@ class GlassFloorplanCard extends HTMLElement {
       <div class="tip"></div>
     </div>
     ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
-    ${this._m && M.rooms.length && !Wd.card ? `<div class="gcard${cmp}"></div>` : ''}
+    ${this._m && M.rooms.length && !Wd.card && M.cfg.layer_card !== false ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
   ${M.dep ? '<div class="dview"></div>' : ''}
@@ -304,6 +314,7 @@ class GlassFloorplanCard extends HTMLElement {
     const $ = (s) => this.shadowRoot.querySelector(s);
     this.$ = $;
     this._root = $('.root');
+    this._applyTheme();
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');

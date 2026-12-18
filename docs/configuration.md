@@ -47,6 +47,8 @@ floors:
 layers: [...]                     # shared
 ```
 
+A floor's settings (tap its name in the editor's floor bar) can **duplicate** it: the copy gets the same rooms, windows, devices and tiles, ready to change. Plan floors don't have to match Home Assistant floors: the same area can be linked to rooms on several plan floors (a staircase on two levels, for instance). Its devices are placed by themselves only once, on the first floor it was linked on; drag them onto the other floors from the device list.
+
 ## L-shaped rooms
 
 A room can be made of several rectangles. Draw the second rectangle as a room next to it, select the first room and click **Merge another room into this**, then tap the other one: it becomes part of the room, with its furniture, and the passage between them goes away. **Split into rectangles** undoes it. On the card the room is one glass shape with one outline, one name and one pop-up.
@@ -58,6 +60,10 @@ rooms:
     rect: [0, 0, 600, 400]                 # the name sits in this rectangle's corner
     parts: [[0, 400, 300, 700]]            # more rectangles of the same room
 ```
+
+## Several rooms at once
+
+In the editor, Shift-click (or ⌘ / Ctrl-click) rooms to select several; on a touch screen use *Select several rooms* in the Rooms list or a room's settings, then tap the rooms. Drag one of them, or use the arrow keys (Shift for larger steps), to move them all – with their devices, furniture, windows on their outer walls and the front door. *Done* or Escape ends it.
 
 ## Modes
 
@@ -124,6 +130,8 @@ rooms:
     area: living_room     # Home Assistant area id (vacuum, auto placement)
     rect: [0, 320, 580, 660]    # x1, y1, x2, y2
     label: bottom         # room name at the top (default) or bottom
+    icon: sofa            # optional: a glass symbol or mdi:… icon beside or instead of the name
+    label_mode: both      # name | icon | both (default both when an icon is set)
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
       - [100, 430, 180, 520, round_table]
@@ -152,13 +160,15 @@ entities:
     hold_action: { action: more-info }
 layers:
   - type: light                          # a built-in layer …
-    entities: [media_player.living_room_tv]   # … plus any extra entities (TV, switch, sensor …)
+    entities: [switch.garden_lights]     # … plus any extra entities
   - climate
   - cover
   - vacuum
+  - appliances                           # TV, speakers, fridge, dishwasher, washer, smart plugs … (no "All off")
+  - security                             # "Protection": contacts, locks, alarm, leak / smoke / motion sensors, cameras, the door opener
   - name: Night
     icon: moon
-    show: [light, cover]                 # whole categories: light, media, door, climate, cover
+    show: [light, cover]                 # whole categories: light, media, appliance, security, door, climate, cover
     entities: [lock.front_door, binary_sensor.living_room_window]
 door: { open: button.front_door_open, doorbell: event.front_door_doorbell, at: [1140, 490] }
 vacuum:
@@ -184,6 +194,8 @@ tiles:                     # own tiles
       - { name: Energy, icon: bolt, tap_action: { action: navigate, navigation_path: /energy } }
     size: [1, 1]
 modes_label: Dashboard mode
+theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
+layer_card: false          # hides the layer card (Mode / All off); weather: false and indoor: false hide those tiles
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height) | width
 widgets:                   # laptop: optional fixed positions of the tiles (normally automatic)
