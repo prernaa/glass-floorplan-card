@@ -152,7 +152,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const v = mk('div', 'gv sub', `<div class="gk"><span>${esc(this._layerName(L))}</span><span class="bat"></span></div>
       <div class="gt"><b></b><span class="w"></span></div><div class="gs"></div>
       <div class="segs">${seg.map((e) => `<i data-e="${esc(e.entity)}"></i>`).join('')}</div>
-      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${sw.length ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
+      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${sw.length && L.type !== 'appliances' ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
     const modes = v.querySelector('.modes');
     modes.addEventListener('click', () => (this._menuAnchor === modes && this._menu.classList.contains('open') ? this._closeMenu() : this._openModes(modes)));
     v.querySelector('.off')?.addEventListener('click', () => this._allOff(sw.map((e) => e.entity)));

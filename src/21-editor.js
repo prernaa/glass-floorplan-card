@@ -14,6 +14,9 @@ const LAYER_FILTER = {
   climate: (d, dc) => ['climate', 'water_heater', 'humidifier'].includes(d) || (d === 'sensor' && ['temperature', 'humidity'].includes(dc)),
   cover: (d) => d === 'cover',
   vacuum: (d) => d === 'vacuum',
+  // the picker lists everything; the layer takes what fits by its kind, the rest as its extra devices
+  appliances: (d) => !NO_DEVICE_DOMAINS.includes(d),
+  security: (d) => !NO_DEVICE_DOMAINS.includes(d),
   custom: (d) => !NO_DEVICE_DOMAINS.includes(d),
   departures: () => false,
   departures_map: () => false,
@@ -317,6 +320,7 @@ class GfcEditor extends HTMLElement {
     this._choose = null;
     this._tilePick = null;
     this._tb = null;
+    this._multi?.clear(); this._multiMode = false;
     // the plan is built: the devices of the linked areas come into their rooms
     if (!this._bare()) this._autoDevices();
     this._draw();
@@ -640,9 +644,10 @@ class GfcEditor extends HTMLElement {
     c.rooms.forEach((r, i) => {
       const on = this._dropRoom === i;
       const noArea = !r.area && hasAreas && tool === 'rooms';
-      html += `<div class="eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
+      const ms = this._multi?.has(i) ? ' msel' : '';
+      html += `<div class="eroom${on ? ' hot' : ''}${ms}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
       // the other rectangles of an L-shaped room: they move it as well
-      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
+      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${ms}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
     });
     // a floor plan waiting to be imported: dashed outlines
     for (const r of this._pending?.rooms || []) html += `<div class="eroom ghost" style="${this._boxPx(r.rect)}"><div class="en"><b>${esc(r.name)}</b></div></div>`;
@@ -857,6 +862,11 @@ class GfcEditor extends HTMLElement {
     const base = { sx: e.clientX, sy: e.clientY, p, moved: false, id: e.pointerId };
     if (e.button === 1 || this._space) { this._d = { ...base, mode: 'pan', f: { ...this._f } }; return; }
     if (this._measure) { this._d = { ...base, mode: 'measure' }; return; }
+    // choosing several rooms: furniture and devices inside a room count as the room
+    if (this._multiOn() && k && k !== 'room' && k !== 'hd' && ['rooms', 'sketch', 'settings', 'layers'].includes(this._tool)) {
+      const ri = this._c.rooms.findIndex((r) => [r.rect, ...(r.parts || [])].some((q) => inRect(q, p)));
+      if (ri >= 0 && this._multiDown(e, ri, base)) return;
+    }
     if (k === 'hd') { this._d = { ...base, mode: 'resize', h: el.dataset.h, end: el.dataset.end, orig: deep(this._selObj()) }; return; }
     // rooms tool over a template: dragging always draws a new room (also across others – tracing a plan); a selected
     // room moves, a short click on an unselected room selects it. Without a template dragging a room moves it.
@@ -867,6 +877,9 @@ class GfcEditor extends HTMLElement {
     }
     if (k === 'room' && (this._tool === 'rooms' || this._tool === 'sketch' || this._tool === 'settings' || this._tool === 'layers')) {
       const i = +el.dataset.i;
+      // several rooms: shift / ⌘ click (or "Select several") adds and removes, dragging one of them moves them all
+      if (this._multiDown(e, i, base)) return;
+      if (this._multi?.size) { this._multi.clear(); }
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
       const R = this._c.rooms[i].rect, PR = [R, ...(this._c.rooms[i].parts || [])], inR = (p) => PR.some((q) => inRect(q, p));
@@ -940,7 +953,7 @@ class GfcEditor extends HTMLElement {
       const cur = this._layerDef(this._layerSel);
       if (!cur || !this._inLayerDef(cur, e.entity, kind)) this._layerSel = this._layersFor(e.entity, kind)[0] || this._layerSel;
     }
-    if (s?.t === 'door') this._layerSel = 'light';
+    if (s?.t === 'door') this._layerSel = 'security';
     if (s?.t === 'dock') this._layerSel = 'vacuum';
     this._draw();
     if (!same || changedTool || chose) this._panel();
@@ -985,6 +998,8 @@ class GfcEditor extends HTMLElement {
       const sx = this._snapV(p[0], 'x'), sy = this._snapV(p[1], 'y');
       this._drawRect = normRect([d.a[0], d.a[1], sx.v, sy.v]) || [d.a[0], d.a[1], d.a[0] + 1, d.a[1] + 1];
       this._guides = { x: [d.a[0], sx.v].filter((x, i) => i === 0 ? this._snapV(d.a[0], 'x').guide : sx.guide), y: [d.a[1], sy.v].filter((y, i) => i === 0 ? this._snapV(d.a[1], 'y').guide : sy.guide) };
+    } else if (d.mode === 'move-group') {
+      this._groupMove(d, dx, dy);
     } else if (d.mode === 'move-room') {
       const o = d.orig.rect, w = o[2] - o[0], h = o[3] - o[1];
       const L = this._snapV(o[0] + dx, 'x', d.i), Rr = this._snapV(o[2] + dx, 'x', d.i);
@@ -1074,6 +1089,8 @@ class GfcEditor extends HTMLElement {
     if (this._pin) { this._pin = null; if (!d?.moved) this._draw(); }
     if (!d) return;
     if (d.mode === 'pinch') return;
+    // a tap (no drag) on a room of the group while choosing rooms takes it out again
+    if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
@@ -1086,7 +1103,7 @@ class GfcEditor extends HTMLElement {
       else this._draw();
       return;
     }
-    if (d.mode === 'pan' && !d.moved && d.deselect) { if (this._s) { this._s = null; this._panel(); } this._draw(); return; }
+    if (d.mode === 'pan' && !d.moved && d.deselect) { if (this._multi?.size && !this._multiMode) { this._multi.clear(); this._panel(); } if (this._s) { this._s = null; this._panel(); } this._draw(); return; }
     if (d.moved && d.mode === 'move-furn') this._reparentFurn();
     if (d.moved && d.mode === 'move-mk' && this._s?.t === 'ent') this._snapToWindow(this._selObj());
     if (d.moved) { this._draw(); this._panel(); }
@@ -1122,6 +1139,8 @@ class GfcEditor extends HTMLElement {
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (arrows && this._multi?.size > 1) { e.preventDefault(); this._groupNudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); return; }
+    if (e.key === 'Escape' && this._multi?.size) { e.preventDefault(); e.stopPropagation(); this._endMulti(); return; }
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
   _nudge(dx, dy) {
@@ -1330,8 +1349,8 @@ class GfcEditor extends HTMLElement {
         e.at = at;
         if (kind === 'light' && !e.icon) e.icon = hint?.icon || guessLampIcon(id, st);
         if (i < 0) c.entities.push(e);
-        // with a list of layers: the device's layer is there, a TV joins the light layer
-        if (c.layers?.length) { if (kind === 'media') this._addToLayer('light', id); else this._ensureLayer(this._layerDef(kind)); }
+        // with a list of layers: the device's layer is there
+        if (c.layers?.length) this._ensureLayer(this._layerDef(layerOfKind(kind)));
         n++;
       }
     }
@@ -1397,11 +1416,11 @@ class GfcEditor extends HTMLElement {
       const type = builtinType(l);
       // departures come from YAML and hold no devices
       if (VIEW_TYPES.includes(type)) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: [], ents: [], noDevices: true };
-      if (type) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: layerExtras(l, ek) };
+      if (type) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: layerExtras(l) };
       return l && typeof l === 'object' ? { id: this._layerIdOf(l, i), type: 'custom', name: l.name || t('layer'), icon: l.icon || 'layers', kinds: [].concat(l.show || []), ents: [].concat(l.entities || []), raw: l } : null;
     }).filter(Boolean);
     // built-in layers are always offered for placing devices
-    for (const type of ['light', 'climate', 'cover', 'vacuum']) if (!out.some((L) => L.id === type)) out.push({ id: type, type, name: t(`layer_${type}`), icon: LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: [], hidden: true });
+    for (const type of ['light', 'climate', 'cover', 'vacuum', 'appliances', 'security']) if (!out.some((L) => L.id === type)) out.push({ id: type, type, name: t(`layer_${type}`), icon: LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: [], hidden: true });
     if (this._c.departures && !out.some((L) => L.id === 'departures')) out.push({ id: 'departures', type: 'departures', name: t('layer_departures'), icon: LAYER_TYPES.departures.icon, kinds: [], ents: [], hidden: true, noDevices: true });
     if (this._c.departures?.map && !out.some((L) => L.id === 'departures_map')) out.push({ id: 'departures_map', type: 'departures_map', name: t('layer_departures_map'), icon: LAYER_TYPES.departures_map.icon, kinds: [], ents: [], hidden: true, noDevices: true });
     return out;
@@ -1461,7 +1480,7 @@ class GfcEditor extends HTMLElement {
     this._ensureLayer(L);
     const list = this._c.layers, i = list.findIndex((l, j) => this._layerIdOf(l, j) === id);
     if (i < 0) return null;
-    if (builtinType(list[i]) && !Array.isArray(list[i].entities)) list[i] = { ...(typeof list[i] === 'object' ? list[i] : {}), type: builtinType(list[i]), entities: layerExtras(list[i], this._entKinds()) };
+    if (builtinType(list[i]) && !Array.isArray(list[i].entities)) list[i] = { ...(typeof list[i] === 'object' ? list[i] : {}), type: builtinType(list[i]), entities: layerExtras(list[i]) };
     return list[i];
   }
   _addToLayer(id, eid) {

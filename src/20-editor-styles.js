@@ -76,6 +76,7 @@ dialog.ed[open] { display: block; }
 .eroom.part.psel { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .7); background: rgba(var(--blue), .06); }
 .tool-rooms .eroom:hover, .tool-sketch .eroom:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .04); }
 .ul-on .eroom { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.eroom.msel, .eroom.msel:hover { box-shadow: inset 0 0 0 2px rgb(var(--blue)), 0 0 0 4px rgba(var(--blue), .18) !important; background: rgba(var(--blue), .10) !important; }
 .eroom.hot { box-shadow: inset 0 0 0 2px rgba(var(--blue), .95), 0 0 0 5px rgba(var(--blue), .2) !important; background: rgba(var(--blue), .1); }
 .eroom.na em { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 99px; font-style: normal; font-size: 11px; font-weight: 650; white-space: nowrap; pointer-events: none;
   background: rgba(var(--orange), .2); color: rgb(255, 190, 90); box-shadow: inset 0 0 0 1px rgba(var(--orange), .45); }

@@ -1,5 +1,5 @@
 /* ================================================================== Floor plan editor: inspector panels */
-const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
+const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
 const LAYER_ICONS = ['bulb', 'thermo', 'blinds', 'robot', 'moon', 'shield', 'sparkle', 'home', 'sofa', 'plug', 'fan', 'leaf', 'flame', 'drop', 'bolt', 'tv', 'lock', 'bell'];
 
 Object.assign(GfcEditor.prototype, {
@@ -18,6 +18,12 @@ Object.assign(GfcEditor.prototype, {
     const layer = !detail && this._tool === 'layers' && this._editLayer ? this._layerDef(this._editLayer) : null;
     const picker = !detail && this._tool === 'devices' && this._picker ? this._layerDef(this._picker) : null;
     const choose = this._choose;
+    if (this._multiOn() && !choose) {
+      if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
+      I.innerHTML = ''; this._view = 'm';
+      this._pMulti(I);
+      return;
+    }
     const view = choose ? `c:${choose.key}` : tileP ? `v:${tileP.id}` : tileB ? `b:${tileB.id}:${this._tb.i}` : detail ? `d:${s.t}` : layer ? `e:${layer.id}` : picker ? `p:${picker.id}` : `t:${this._tool}`;
     if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
     const keep = view === this._view ? I.scrollTop : null;
@@ -261,6 +267,11 @@ Object.assign(GfcEditor.prototype, {
         list.append(row);
       });
       I.append(list);
+      if (c.rooms.length > 1) {
+        const mb = this._btn(`${icon('check')}<span>${esc(t('ed_multi'))}</span>`, 'wide', () => this._startMulti());
+        mb.style.marginTop = '10px';
+        I.append(mb);
+      }
     } else I.append(this._el(esc(t('ed_rooms_empty')), 'eempty'));
     if (c.rooms.length && this._areas().length && !missing) this._areaChips(I);
     if (this._areas().length) {
@@ -345,6 +356,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
+    this._roomIconFields(I, r);
     const R = r.rect;
     const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
     const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
@@ -364,6 +376,11 @@ Object.assign(GfcEditor.prototype, {
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
+    if (this._c.rooms.length > 1) {
+      const mr = mk('div', 'ebtns');
+      mr.append(this._btn(`${icon('check')}<span>${esc(t('ed_multi'))}</span>`, '', () => this._startMulti()));
+      I.append(mr);
+    }
   },
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
@@ -953,12 +970,14 @@ Object.assign(GfcEditor.prototype, {
   _p_tiles(I) {
     const c = this._c;
     I.append(this._el(`<h2>${esc(t('ed_tool_tiles'))}</h2><p class="lead">${esc(t(this._mode === 'phone' ? 'ed_tiles_phone' : 'ed_tiles_lead'))}</p>`));
-    this._viewSwitch(I);
-    this._cardBarSection(I);
-    I.append(this._el(`<h3>${esc(t('ed_infoTiles'))}</h3>`));
+    // which built-in tiles show at all – first, so they are easy to switch off
+    I.append(this._el(`<h3>${esc(t('ed_showTiles'))}</h3>`));
     const tg = (label, on, fn) => I.append(this._fieldEl(label, this._tglEl(on, (v) => this._change(() => fn(v))), true));
+    tg(t('ed_tile_cardLong'), c.layer_card !== false, (v) => { if (v) delete c.layer_card; else c.layer_card = false; });
     tg(t('ed_tile_weather'), c.weather !== false, (v) => { if (v) delete c.weather; else c.weather = false; });
     tg(t('ed_tile_indoor'), c.indoor !== false, (v) => { if (v) delete c.indoor; else c.indoor = false; });
+    this._viewSwitch(I);
+    this._cardBarSection(I);
     this._doorPanel(I);
     this._ownTilesSection(I);
     // only the places of the view shown (the options stay)
@@ -974,11 +993,42 @@ Object.assign(GfcEditor.prototype, {
     if (k === 'card' || k === 'bar') { this._cardBarPanel(I, k); return; }
     const o = this._widGet(k), inPlan = !!this._card?._M?.widgets?.[k];
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : 'ed_tileSide'))}</p>`));
+    if (k === 'weather' || k === 'indoor') this._hideTileBtn(I, () => { this._c[k] = false; });
     if (o.rect) {
       const b = this._btn(`${icon('wand')}<span>${esc(t('ed_auto'))}</span>`, 'wide', () => this._change(() => this._widSet(k, { rect: null }), { keepSel: true }));
       I.append(b);
     }
     I.append(this._el(`<p class="small">${esc(t('ed_viewsApart'))}</p>`));
+  },
+
+  /* a symbol for the room – beside its name or instead of it */
+  _roomIconFields(I, r) {
+    const setIcon = (v) => this._change(() => { if (v) r.icon = v; else { delete r.icon; delete r.label_mode; } }, { keepSel: true });
+    const inp = this._inp(r.icon || '', () => {}, { placeholder: 'mdi:sofa' });
+    inp.addEventListener('change', () => setIcon(inp.value.trim()));
+    I.append(this._fieldEl(t('ed_roomIcon'), inp));
+    const chips = mk('div', 'echips');
+    chips.style.marginTop = '8px';
+    for (const k of ROOM_ICONS) {
+      const b = mk('button', `echip${r.icon === k ? ' done' : ''}`, icon(k));
+      b.title = k;
+      b.addEventListener('click', () => setIcon(r.icon === k ? '' : k));
+      chips.append(b);
+    }
+    I.append(chips);
+    I.append(this._el(`<p class="small">${esc(t('ed_roomIconHelp'))}</p>`));
+    if (r.icon) {
+      const v = ['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both';
+      I.append(this._fieldEl(t('ed_roomShow'), this._segEl([['name', t('ed_show_name')], ['icon', t('ed_show_icon')], ['both', t('ed_show_both')]], v,
+        (x) => this._change(() => { if (x === 'both') delete r.label_mode; else r.label_mode = x; }, { keepSel: true }))));
+    }
+  },
+
+  /* a built-in tile switched off from its own settings (on again under Tiles) */
+  _hideTileBtn(I, off) {
+    const b = this._btn(`${icon('close')}<span>${esc(t('ed_hideTile'))}</span>`, 'wide', () => { this._change(() => { off(); this._s = null; }); this._toast(t('ed_tileHidden')); });
+    b.style.margin = '4px 0 10px';
+    I.append(b);
   },
 
   /* ---------------------------------------------------------------- settings */
@@ -987,6 +1037,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<h2>${esc(t('ed_tool_settings'))}</h2>`));
     const set = (k, v, dflt) => { if (v === dflt || v === '' || v == null) delete c[k]; else c[k] = v; };
     I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
+    I.append(this._fieldEl(t('ed_theme'), this._segEl([['dark', t('ed_theme_dark'), 'moon'], ['light', t('ed_theme_light'), 'sun'], ['auto', t('ed_auto')]], c.theme || 'dark', (v) => this._change(() => set('theme', v, 'dark')))));
+    I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));

@@ -179,6 +179,7 @@ Object.assign(GfcEditor.prototype, {
     list.style.marginTop = '0';
     for (const k of ['card', 'bar']) {
       if (k === 'bar' && (M?.layers.length || 0) < 2) continue;
+      if (k === 'card' && this._c.layer_card === false) continue;
       const o = this._widGet(k), inPlan = !!M?.widgets?.[k];
       const where = phone && !inPlan ? t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
       const what = k === 'card' ? t(`ed_card_${M?.wopt?.size || 'normal'}`) : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
@@ -195,6 +196,7 @@ Object.assign(GfcEditor.prototype, {
     const o = this._widGet(k), phone = this._mode === 'phone', M = this._card?._M, inPlan = !!M?.widgets?.[k];
     const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : !phone ? 'ed_tileSide' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBelowLead' : 'ed_barDockLead';
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(k === 'card' ? 'ed_cardWhat' : 'ed_barWhat'))} ${esc(t(lead))}</p>`));
+    if (k === 'card') this._hideTileBtn(I, () => { this._c.layer_card = false; });
     this._viewSwitch(I);
     const set = (patch) => this._change(() => this._widSet(k, patch), { keepSel: true });
     if (phone) {
@@ -254,6 +256,15 @@ Object.assign(GfcEditor.prototype, {
     }));
     b.style.marginTop = '10px';
     I.append(b);
+    // straight to a tile of buttons: lights that are in no room, scripts, scenes …
+    const bb = this._btn(`${icon('press')}<span>${esc(t('ed_newBtnTile'))}</span>`, 'wide', () => this._change(() => {
+      const id = `tile_${uid()}`;
+      this._c.tiles = [...this._tiles(), { id, buttons: [] }];
+      this._s = { t: 'tile', id };
+      this._tilePick = id; this._tb = null;
+    }));
+    bb.style.marginTop = '8px';
+    I.append(bb);
   },
 
   /* a tile's settings: name, values or a Home Assistant card, icon, actions, size */
@@ -537,7 +548,7 @@ Object.assign(STR.en, {
   ed_actDefault: (x) => `Default: a tap ${x}, holding opens the room, a double tap does nothing.`,
   ed_dt_toggle: 'switches it on or off', ed_dt_cover: 'moves it up or down', ed_dt_press: 'runs it', ed_dt_room: 'opens the room', ed_dt_info: 'opens the info dialog',
   ed_tileActDefault: 'Default: a tap opens the info of the first value, holding opens its device page.',
-  ed_ownTiles: 'Own tiles', ed_ownTilesNone: 'Values of your choice, buttons or any Home Assistant card – in the same glass look.', ed_newTile: 'Add a tile',
+  ed_ownTiles: 'Own tiles', ed_ownTilesNone: 'Values of your choice, buttons or any Home Assistant card – in the same glass look.', ed_newTile: 'Add a tile', ed_newBtnTile: 'Add a tile of buttons (lights, scripts, scenes)',
   ed_nValues: (n) => (n ? `${n} ${pl(n, 'value', 'values')}` : 'No values yet'), ed_tileCardOf: (x) => `Home Assistant card · ${x}`,
   ed_tileShows: 'Shows', ed_tileValues: 'Values', ed_tileCard: 'HA card', ed_tileValuesHead: 'Values – the first one large', ed_tileBig: 'large',
   ed_tileMakeBig: 'Show large', ed_addValue: 'Add a value', ed_addValueTo: (n) => `Values for “${n}”`,
@@ -548,7 +559,8 @@ Object.assign(STR.en, {
   ed_tileSize: 'Size', ed_tileWidth: 'Width', ed_tileHeight: 'Height', ed_deleteTile: 'Remove tile',
   ed_tileSide: 'No free corner in the plan – it stands next to it (on a phone below it).',
   ed_arrangeFor: 'Arranging for', ed_viewsApart: 'Laptop and phone are arranged separately – what you change here is only for this view.',
-  ed_cardAndBar: 'Layer card & layer bar', ed_infoTiles: 'Tiles', ed_placedByYou: 'placed by you',
+  ed_cardAndBar: 'Layer card & layer bar', ed_infoTiles: 'Tiles', ed_showTiles: 'Show these tiles', ed_tile_cardLong: 'Layer card (mode, all off)',
+  ed_hideTile: 'Hide this tile', ed_tileHidden: 'Hidden – switch it on again under Tiles', ed_placedByYou: 'placed by you',
   ed_cardWhat: 'The overview of the layer shown, with “Mode” and “All off”.', ed_barWhat: 'Switches between the layers.',
   ed_cardSize: 'Size', ed_card_normal: 'Normal', ed_card_small: 'Small', ed_card_mini: 'Smaller',
   ed_cardHelp: 'Small: the state with round buttons for mode and “All off”. Smaller: without the strip below as well. With little room the card leaves out what it can do without, so everything stays legible.',
@@ -578,7 +590,7 @@ Object.assign(STR.de, {
   ed_actDefault: (x) => `Standard: Antippen ${x}, Halten öffnet den Raum, Doppeltippen tut nichts.`,
   ed_dt_toggle: 'schaltet ein oder aus', ed_dt_cover: 'fährt hoch oder runter', ed_dt_press: 'löst aus', ed_dt_room: 'öffnet den Raum', ed_dt_info: 'öffnet den Info-Dialog',
   ed_tileActDefault: 'Standard: Antippen öffnet die Info des ersten Werts, Halten seine Geräteseite.',
-  ed_ownTiles: 'Eigene Kacheln', ed_ownTilesNone: 'Werte deiner Wahl, Buttons oder eine beliebige Home-Assistant-Karte – im gleichen Glas-Look.', ed_newTile: 'Kachel hinzufügen',
+  ed_ownTiles: 'Eigene Kacheln', ed_ownTilesNone: 'Werte deiner Wahl, Buttons oder eine beliebige Home-Assistant-Karte – im gleichen Glas-Look.', ed_newTile: 'Kachel hinzufügen', ed_newBtnTile: 'Kachel mit Buttons (Lampen, Skripte, Szenen)',
   ed_nValues: (n) => (n ? `${n} ${pl(n, 'Wert', 'Werte')}` : 'Noch keine Werte'), ed_tileCardOf: (x) => `Home-Assistant-Karte · ${x}`,
   ed_tileShows: 'Zeigt', ed_tileValues: 'Werte', ed_tileCard: 'HA-Karte', ed_tileValuesHead: 'Werte – der erste groß', ed_tileBig: 'groß',
   ed_tileMakeBig: 'Groß zeigen', ed_addValue: 'Wert hinzufügen', ed_addValueTo: (n) => `Werte für „${n}“`,
@@ -589,7 +601,8 @@ Object.assign(STR.de, {
   ed_tileSize: 'Größe', ed_tileWidth: 'Breite', ed_tileHeight: 'Höhe', ed_deleteTile: 'Kachel entfernen',
   ed_tileSide: 'Keine freie Ecke im Plan – sie steht daneben (am Handy darunter).',
   ed_arrangeFor: 'Anordnen für', ed_viewsApart: 'Laptop und Handy werden getrennt angeordnet – was du hier änderst, gilt nur für diese Ansicht.',
-  ed_cardAndBar: 'Ebenen-Karte & Ebenen-Leiste', ed_infoTiles: 'Kacheln', ed_placedByYou: 'von dir platziert',
+  ed_cardAndBar: 'Ebenen-Karte & Ebenen-Leiste', ed_infoTiles: 'Kacheln', ed_showTiles: 'Diese Kacheln zeigen', ed_tile_cardLong: 'Ebenen-Karte (Modus, alles aus)',
+  ed_hideTile: 'Kachel ausblenden', ed_tileHidden: 'Ausgeblendet – unter Kacheln wieder einschalten', ed_placedByYou: 'von dir platziert',
   ed_cardWhat: 'Die Übersicht der gezeigten Ebene, mit „Mode“ und „Alle aus“.', ed_barWhat: 'Wechselt zwischen den Ebenen.',
   ed_cardSize: 'Größe', ed_card_normal: 'Normal', ed_card_small: 'Klein', ed_card_mini: 'Kleiner',
   ed_cardHelp: 'Klein: der Zustand mit runden Knöpfen für Mode und „Alle aus“. Kleiner: zusätzlich ohne den Streifen darunter. Bei wenig Platz lässt die Karte weg, was sie nicht braucht – so bleibt alles lesbar.',

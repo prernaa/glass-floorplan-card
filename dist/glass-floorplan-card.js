@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.5.1-prerna.1';
+const VERSION = '0.6.0-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -117,7 +117,7 @@ const pl = (n, one, many) => (n === 1 ? one : many);
 
 const STR = {
   en: {
-    layer: 'Layer', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum',
+    layer: 'Layer', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum', layer_appliances: 'Appliances', layer_security: 'Protection',
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
     playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
@@ -180,7 +180,7 @@ const STR = {
     dom_climate: 'Thermostat', dom_cover: 'Cover', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
   },
   de: {
-    layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter',
+    layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter', layer_appliances: 'Geräte', layer_security: 'Schutz',
     on: 'An', off: 'Aus', open: 'Öffnen', close: 'Schließen', offline: 'Offline', tilted: 'Gekippt', running: 'Läuft', ready: 'Bereit', standby: 'Standby',
     playing: 'Spielt', paused: 'Pausiert', approx: 'ca.', min: 'Min.', all: 'Alle', none: 'Keine', now: 'Jetzt', today: 'Heute', never: 'Noch nie', last: 'Zuletzt',
     error: (m) => `Fehler: ${m}`, notReachable: (n) => `${n} ist nicht erreichbar`, notReachableShort: 'Nicht erreichbar', offOrUnreachable: 'Aus oder nicht erreichbar',
@@ -463,23 +463,30 @@ const FURN_KINDS = {
 
 /* Built-in layers: which kinds of placed devices they show */
 const LAYER_TYPES = {
-  light: { icon: 'bulb', kinds: ['light', 'door'] },
+  light: { icon: 'bulb', kinds: ['light'] },
   climate: { icon: 'thermo', kinds: ['climate'] },
   cover: { icon: 'blinds', kinds: ['cover'] },
   vacuum: { icon: 'robot', kinds: ['vacuum'] },
+  /* TV, speakers, fridge, dishwasher, washer, smart plugs … */
+  appliances: { icon: 'plug', kinds: ['media', 'appliance'] },
+  /* door and window contacts, locks, the alarm, leak / smoke / motion sensors, cameras, the front door opener */
+  security: { icon: 'shield', kinds: ['security', 'door'] },
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
-const SHOW_KINDS = ['light', 'media', 'door', 'climate', 'cover'];
+const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'door', 'climate', 'cover'];
 /* A built-in layer in the configuration: 'light', or { type: 'light', entities: [...] } with extra devices of any kind */
 const builtinType = (l) => (typeof l === 'string' ? (LAYER_TYPES[l] ? l : null) : l && LAYER_TYPES[l.type] && !l.show ? l.type : null);
-/* the extra devices of a built-in layer (ents: [{ entity, kind }]) – before there were extras, TVs belonged to the light layer */
-function layerExtras(l, ents) {
-  if (l && typeof l === 'object' && Array.isArray(l.entities)) return l.entities.slice();
-  return builtinType(l) === 'light' ? ents.filter((e) => e.kind === 'media').map((e) => e.entity) : [];
+/* the extra devices of a built-in layer (TVs have their own layer now: appliances) */
+function layerExtras(l) {
+  return l && typeof l === 'object' && Array.isArray(l.entities) ? l.entities.slice() : [];
 }
+/* the built-in layer a kind of device belongs to */
+const layerOfKind = (k) => Object.keys(LAYER_TYPES).find((ty) => LAYER_TYPES[ty].kinds.includes(k)) || null;
+const SECURITY_CLASSES = ['door', 'window', 'garage_door', 'opening', 'moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'tamper', 'motion', 'occupancy', 'presence', 'vibration', 'lock', 'sound'];
+const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
 
 function kindOf(eid, st) {
   const d = domainOf(eid), dc = st?.attributes?.device_class;
@@ -488,6 +495,10 @@ function kindOf(eid, st) {
   if (d === 'climate' || d === 'water_heater' || d === 'humidifier') return 'climate';
   if (d === 'sensor' && (dc === 'temperature' || dc === 'humidity')) return 'climate';
   if (d === 'cover') return 'cover';
+  if (['lock', 'alarm_control_panel', 'siren', 'camera', 'valve'].includes(d)) return 'security';
+  if (d === 'binary_sensor' && SECURITY_CLASSES.includes(dc)) return 'security';
+  if (['switch', 'fan', 'remote', 'select', 'button', 'binary_sensor', 'sensor'].includes(d) && APPLIANCE_WORDS.test(`${eid} ${st?.attributes?.friendly_name || ''}`)) return 'appliance';
+  if (d === 'switch' && ['outlet', 'switch'].includes(dc)) return 'appliance';
   return 'other';
 }
 
@@ -744,7 +755,9 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     ids.add(id);
     const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
+      // a symbol for the room: beside its name, or instead of it (label_mode: icon)
+      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -823,10 +836,12 @@ function buildLayers(M) {
   let list = M.cfg.layers;
   if (!Array.isArray(list) || !list.length) {
     list = [];
-    if (M.ents.some((e) => e.kind === 'light' || e.kind === 'media') || M.door) list.push('light');
+    if (M.ents.some((e) => e.kind === 'light')) list.push('light');
     if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
     if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
     if (M.vac) list.push('vacuum');
+    if (M.ents.some((e) => e.kind === 'media' || e.kind === 'appliance')) list.push('appliances');
+    if (M.ents.some((e) => e.kind === 'security') || M.door) list.push('security');
     // the plan always comes first, the departures after it
     if (!list.length) list.push('light');
     if (M.dep) list.push('departures');
@@ -837,7 +852,7 @@ function buildLayers(M) {
     let L;
     const type = builtinType(l);
     if (type) {
-      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l, M.ents)) };
+      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l)) };
     } else if (l && typeof l === 'object') {
       L = {
         id: String(l.id || `layer_${slug(l.name) || i + 1}`), type: 'custom', name: l.name || null, icon: l.icon || 'layers',
@@ -909,7 +924,8 @@ function placeWidgets(M, mobile) {
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
-  const needCard = !mobile || !!oc.rect || oc.place === 'plan';
+  // `layer_card: false` hides the layer card (mode, all off) everywhere
+  const needCard = M.cfg.layer_card !== false && (!mobile || !!oc.rect || oc.place === 'plan');
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -1078,7 +1094,8 @@ function placeWidgets(M, mobile) {
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
   // the layer bar next to the plan (desktop) or back at the bottom of the screen (phone)
   const left = tiles.filter((k) => !out[k]);
-  if (left.length || (!mobile && !out.card)) out.side = { tiles: left, card: !mobile && !out.card };
+  const sideCard = needCard && !mobile && !out.card;
+  if (left.length || sideCard) out.side = { tiles: left, card: sideCard };
   if (needBar && !out.bar && !mobile) {
     if (M.wopt.barH) { const cx = (B[0] + B[2]) / 2; out.bar = [cx - BAR.w / 2, B[3], cx + BAR.w / 2, B[3] + BAR.h]; }
     else { const cy = B[1] + (B[3] - B[1]) * 0.36; out.bar = [B[0] - BAR.w, cy - BAR.h / 2, B[0], cy + BAR.h / 2]; }
@@ -1333,6 +1350,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
 .rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; }
+.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1.2em; --mdc-icon-size: 1.2em; color: inherit; }
+.room.ico .rl b .rli { margin: 0; }
+.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { font-size: 1.7em; --mdc-icon-size: 1.7em; }
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
@@ -1925,6 +1946,79 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 }
 `;
 
+/* ================================================================== Light mode (theme: light, or auto with a light Home Assistant theme)
+ * The same glass, frosted white on a pale background: text and edges turn dark, lamp light stays warm. */
+const STYLES_L = `
+.root.lt { --ip: rgba(28, 28, 30, .74); --t1: #1c1c1e; --t2: rgba(60, 60, 67, .66); --t3: rgba(60, 60, 67, .42); background: #e9ebf0; color: var(--t1); }
+.lt ha-icon, .lt ha-state-icon { color: rgba(28, 28, 30, .78); }
+.lt .bg .g1, .lt .bg .g2 { filter: saturate(.8) brightness(1.5); opacity: calc(var(--warm) * .45); }
+.lt .bg .g3 { opacity: .25; }
+.lt .bg .g4 { opacity: calc(var(--day) * .35); }
+.lt .bg .dots { background-image: radial-gradient(circle, rgba(0, 0, 0, .09) .8px, rgba(0, 0, 0, 0) 1.25px); }
+.lt .pas { background: rgba(0, 0, 0, .07); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .04); }
+.lt .win { background: rgb(110, 150, 200); box-shadow: 0 0 calc(6 * var(--u)) rgba(110, 150, 200, .35); }
+.lt .win.fd { background: #6b7280; box-shadow: none; }
+.lt .win.fd.open { background: rgb(var(--green)); }
+.lt .win.cv::after { background: rgba(70, 74, 86, .9); box-shadow: none; }
+
+.lt .room { background: linear-gradient(165deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .66) 55%, rgba(255, 255, 255, .6)), rgba(255, 255, 255, .4);
+  box-shadow: 0 calc(8 * var(--u)) calc(26 * var(--u)) rgba(30, 40, 60, .08); }
+.lt .room::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.lt .room:hover::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); }
+.lt .room.lit { background: linear-gradient(165deg, rgba(255, 250, 240, .92), rgba(255, 244, 226, .72)), rgba(255, 255, 255, .4);
+  box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .22), 0 calc(8 * var(--u)) calc(26 * var(--u)) rgba(30, 40, 60, .08); }
+.lt .room.lit::after { box-shadow: inset 0 0 0 1.5px rgba(var(--lc), .75); }
+.lt .room.shape .rol path { stroke: rgba(0, 0, 0, .1); }
+.lt .room.shape:hover .rol path { stroke: rgba(0, 0, 0, .22); }
+.lt .room.sel { background: linear-gradient(165deg, rgba(var(--blue), .2), rgba(var(--blue), .08)), rgba(255, 255, 255, .8); }
+.lt .room.cur { background: linear-gradient(165deg, rgba(var(--blue), .14), rgba(var(--blue), .05)), rgba(255, 255, 255, .8); }
+.lt .rl b { text-shadow: none; }
+.lt .fu { background: linear-gradient(165deg, rgba(0, 0, 0, .05), rgba(0, 0, 0, .03)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.lt .fu.rug { background: rgba(0, 0, 0, .02); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05); }
+.lt .rgl i.dl, .lt .rgl i.dl.up, .lt .rgl i.dl.r, .lt .rgl i.dl.l { opacity: .35; }
+
+.lt .lamp .disc, .lt .dev .disc { background: rgba(255, 255, 255, .9); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 4px 12px rgba(30, 40, 60, .16); }
+.lt .lamp > .ic, .lt .dev > .ic { color: rgba(28, 28, 30, .72); }
+.lt .lamp.on .disc, .lt .dev.on .disc { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), 0 4px 16px rgba(var(--c), .55); }
+.lt .lamp .ring circle, .lt .dev .ring circle { stroke: rgba(0, 0, 0, .12); }
+.lt .dev.val.sens .disc { background: rgba(255, 255, 255, .8); }
+.lt .dev .act { background: rgba(255, 255, 255, .95); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+
+.lt .tip { background: rgba(255, 255, 255, .94); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), 0 10px 28px rgba(30, 40, 60, .18); }
+.lt .tabs, .lt .fls { background: linear-gradient(165deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .7));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 8px 26px rgba(30, 40, 60, .12); }
+.lt .tabs button, .lt .fls button { color: rgba(28, 28, 30, .7); }
+.lt .tabs button:not(.act):hover, .lt .fls button:not(.act):hover { background: rgba(0, 0, 0, .05); }
+.lt .tabs .knob, .lt .fls button.act { background: linear-gradient(180deg, #2c2c30, #1c1c1e); box-shadow: 0 2px 10px rgba(0, 0, 0, .22); }
+.lt .tabs button.act, .lt .tabs button.act ha-icon, .lt .fls button.act, .lt .fls button.act ha-icon { color: #fff; }
+
+.lt .gcard, .lt .card, .lt .empty-plan > div { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 0 #fff, 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(30, 40, 60, .12); }
+.lt .card.tap:hover { background: linear-gradient(160deg, #fff, rgba(255, 255, 255, .82)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1), 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(30, 40, 60, .16); }
+.lt .segs i, .lt .prog { background: rgba(0, 0, 0, .09); }
+.lt .gbtn.glass { background: rgba(0, 0, 0, .05); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07); }
+.lt .gbtn.glass:hover { background: rgba(0, 0, 0, .09); }
+.lt .gbtn.white { background: linear-gradient(180deg, #2c2c30, #1c1c1e); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+
+.lt .scrim { background: rgba(230, 232, 238, .3); -webkit-backdrop-filter: blur(22px) saturate(120%); backdrop-filter: blur(22px) saturate(120%); }
+.lt .pshell { background: linear-gradient(165deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .76)), rgba(246, 247, 250, .6);
+  box-shadow: inset 0 1px 0 #fff, 0 40px 120px rgba(30, 40, 60, .22), 0 12px 34px rgba(30, 40, 60, .14); }
+.lt .pshell::before { background: linear-gradient(145deg, rgba(0, 0, 0, .08), rgba(0, 0, 0, .03)); }
+.lt .menu { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(246, 247, 250, .95)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 26px 70px rgba(30, 40, 60, .25); }
+.lt .hvac { background: rgba(0, 0, 0, .06); box-shadow: none; }
+.lt .hvac .knob { background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+.lt .room.lit .rl span { color: rgba(60, 50, 30, .72); }
+.lt .slide { background: rgba(0, 0, 0, .06); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 2px rgba(0, 0, 0, .08); }
+.lt .slide::before { background: linear-gradient(90deg, rgba(0, 0, 0, .02), rgba(0, 0, 0, .07)); }
+.lt .slide .tx { background-image: linear-gradient(90deg, rgba(60, 60, 67, .5) 0%, rgba(28, 28, 30, .95) 50%, rgba(60, 60, 67, .5) 100%); }
+.lt .slide .kb { background: linear-gradient(180deg, #2c2c30, #1c1c1e); color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+.lt .hs { background: rgba(0, 0, 0, .07); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05); }
+.lt .hs .fl { background: rgba(28, 28, 30, .82); }
+.lt .hs .ic { color: rgba(255, 255, 255, .9); }
+.lt.m .tabs.dock { background: linear-gradient(165deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .78)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 14px 40px rgba(30, 40, 60, .2); }
+.lt.m .card.tap:hover { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); }
+`;
+
 /* ================================================================== Card: build, stage, markers, layers, info tiles */
 function geo(S) {
   const px = (x) => (((x - S.x) / S.w) * 100).toFixed(3);
@@ -2045,10 +2139,19 @@ class GlassFloorplanCard extends HTMLElement {
     else if (first) this._rebuild();
     if (!this._fcSub) this._subscribeForecast();
     this._loadLabels();
+    this._applyTheme();
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._hass; }
+  /* theme: dark (default) | light | auto (follows Home Assistant's dark mode, else the device) */
+  _applyTheme() {
+    if (!this._root) return;
+    const th = this._config?.theme || 'dark';
+    const dm = this._hass?.themes?.darkMode;
+    const light = th === 'light' || (th === 'auto' && (dm != null ? !dm : !matchMedia('(prefers-color-scheme: dark)').matches));
+    this._root.classList.toggle('lt', light);
+  }
 
   _useLang() {
     const h = this._hass, c = this._config.language;
@@ -2165,8 +2268,9 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
       }).join('');
       const sh = this._shapeOf(r);
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -2201,7 +2305,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -2216,7 +2320,7 @@ class GlassFloorplanCard extends HTMLElement {
       <div class="tip"></div>
     </div>
     ${Wd.side ? `<div class="${this._m ? 'mside' : 'side'}">${Wd.side.card ? `<div class="gcard${cmp}"></div>` : ''}</div>` : ''}
-    ${this._m && M.rooms.length && !Wd.card ? `<div class="gcard${cmp}"></div>` : ''}
+    ${this._m && M.rooms.length && !Wd.card && M.cfg.layer_card !== false ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
   ${M.dep ? '<div class="dview"></div>' : ''}
@@ -2231,6 +2335,7 @@ class GlassFloorplanCard extends HTMLElement {
     const $ = (s) => this.shadowRoot.querySelector(s);
     this.$ = $;
     this._root = $('.root');
+    this._applyTheme();
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._sideEl = $('.side, .mside');
@@ -4732,7 +4837,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const v = mk('div', 'gv sub', `<div class="gk"><span>${esc(this._layerName(L))}</span><span class="bat"></span></div>
       <div class="gt"><b></b><span class="w"></span></div><div class="gs"></div>
       <div class="segs">${seg.map((e) => `<i data-e="${esc(e.entity)}"></i>`).join('')}</div>
-      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${sw.length ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
+      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${sw.length && L.type !== 'appliances' ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
     const modes = v.querySelector('.modes');
     modes.addEventListener('click', () => (this._menuAnchor === modes && this._menu.classList.contains('open') ? this._closeMenu() : this._openModes(modes)));
     v.querySelector('.off')?.addEventListener('click', () => this._allOff(sw.map((e) => e.entity)));
@@ -7558,6 +7663,7 @@ dialog.ed[open] { display: block; }
 .eroom.part.psel { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .7); background: rgba(var(--blue), .06); }
 .tool-rooms .eroom:hover, .tool-sketch .eroom:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .04); }
 .ul-on .eroom { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
+.eroom.msel, .eroom.msel:hover { box-shadow: inset 0 0 0 2px rgb(var(--blue)), 0 0 0 4px rgba(var(--blue), .18) !important; background: rgba(var(--blue), .10) !important; }
 .eroom.hot { box-shadow: inset 0 0 0 2px rgba(var(--blue), .95), 0 0 0 5px rgba(var(--blue), .2) !important; background: rgba(var(--blue), .1); }
 .eroom.na em { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 99px; font-style: normal; font-size: 11px; font-weight: 650; white-space: nowrap; pointer-events: none;
   background: rgba(var(--orange), .2); color: rgb(255, 190, 90); box-shadow: inset 0 0 0 1px rgba(var(--orange), .45); }
@@ -7846,6 +7952,9 @@ const LAYER_FILTER = {
   climate: (d, dc) => ['climate', 'water_heater', 'humidifier'].includes(d) || (d === 'sensor' && ['temperature', 'humidity'].includes(dc)),
   cover: (d) => d === 'cover',
   vacuum: (d) => d === 'vacuum',
+  // the picker lists everything; the layer takes what fits by its kind, the rest as its extra devices
+  appliances: (d) => !NO_DEVICE_DOMAINS.includes(d),
+  security: (d) => !NO_DEVICE_DOMAINS.includes(d),
   custom: (d) => !NO_DEVICE_DOMAINS.includes(d),
   departures: () => false,
   departures_map: () => false,
@@ -8149,6 +8258,7 @@ class GfcEditor extends HTMLElement {
     this._choose = null;
     this._tilePick = null;
     this._tb = null;
+    this._multi?.clear(); this._multiMode = false;
     // the plan is built: the devices of the linked areas come into their rooms
     if (!this._bare()) this._autoDevices();
     this._draw();
@@ -8472,9 +8582,10 @@ class GfcEditor extends HTMLElement {
     c.rooms.forEach((r, i) => {
       const on = this._dropRoom === i;
       const noArea = !r.area && hasAreas && tool === 'rooms';
-      html += `<div class="eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
+      const ms = this._multi?.has(i) ? ' msel' : '';
+      html += `<div class="eroom${on ? ' hot' : ''}${ms}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
       // the other rectangles of an L-shaped room: they move it as well
-      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
+      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${ms}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
     });
     // a floor plan waiting to be imported: dashed outlines
     for (const r of this._pending?.rooms || []) html += `<div class="eroom ghost" style="${this._boxPx(r.rect)}"><div class="en"><b>${esc(r.name)}</b></div></div>`;
@@ -8689,6 +8800,11 @@ class GfcEditor extends HTMLElement {
     const base = { sx: e.clientX, sy: e.clientY, p, moved: false, id: e.pointerId };
     if (e.button === 1 || this._space) { this._d = { ...base, mode: 'pan', f: { ...this._f } }; return; }
     if (this._measure) { this._d = { ...base, mode: 'measure' }; return; }
+    // choosing several rooms: furniture and devices inside a room count as the room
+    if (this._multiOn() && k && k !== 'room' && k !== 'hd' && ['rooms', 'sketch', 'settings', 'layers'].includes(this._tool)) {
+      const ri = this._c.rooms.findIndex((r) => [r.rect, ...(r.parts || [])].some((q) => inRect(q, p)));
+      if (ri >= 0 && this._multiDown(e, ri, base)) return;
+    }
     if (k === 'hd') { this._d = { ...base, mode: 'resize', h: el.dataset.h, end: el.dataset.end, orig: deep(this._selObj()) }; return; }
     // rooms tool over a template: dragging always draws a new room (also across others – tracing a plan); a selected
     // room moves, a short click on an unselected room selects it. Without a template dragging a room moves it.
@@ -8699,6 +8815,9 @@ class GfcEditor extends HTMLElement {
     }
     if (k === 'room' && (this._tool === 'rooms' || this._tool === 'sketch' || this._tool === 'settings' || this._tool === 'layers')) {
       const i = +el.dataset.i;
+      // several rooms: shift / ⌘ click (or "Select several") adds and removes, dragging one of them moves them all
+      if (this._multiDown(e, i, base)) return;
+      if (this._multi?.size) { this._multi.clear(); }
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
       const R = this._c.rooms[i].rect, PR = [R, ...(this._c.rooms[i].parts || [])], inR = (p) => PR.some((q) => inRect(q, p));
@@ -8772,7 +8891,7 @@ class GfcEditor extends HTMLElement {
       const cur = this._layerDef(this._layerSel);
       if (!cur || !this._inLayerDef(cur, e.entity, kind)) this._layerSel = this._layersFor(e.entity, kind)[0] || this._layerSel;
     }
-    if (s?.t === 'door') this._layerSel = 'light';
+    if (s?.t === 'door') this._layerSel = 'security';
     if (s?.t === 'dock') this._layerSel = 'vacuum';
     this._draw();
     if (!same || changedTool || chose) this._panel();
@@ -8817,6 +8936,8 @@ class GfcEditor extends HTMLElement {
       const sx = this._snapV(p[0], 'x'), sy = this._snapV(p[1], 'y');
       this._drawRect = normRect([d.a[0], d.a[1], sx.v, sy.v]) || [d.a[0], d.a[1], d.a[0] + 1, d.a[1] + 1];
       this._guides = { x: [d.a[0], sx.v].filter((x, i) => i === 0 ? this._snapV(d.a[0], 'x').guide : sx.guide), y: [d.a[1], sy.v].filter((y, i) => i === 0 ? this._snapV(d.a[1], 'y').guide : sy.guide) };
+    } else if (d.mode === 'move-group') {
+      this._groupMove(d, dx, dy);
     } else if (d.mode === 'move-room') {
       const o = d.orig.rect, w = o[2] - o[0], h = o[3] - o[1];
       const L = this._snapV(o[0] + dx, 'x', d.i), Rr = this._snapV(o[2] + dx, 'x', d.i);
@@ -8906,6 +9027,8 @@ class GfcEditor extends HTMLElement {
     if (this._pin) { this._pin = null; if (!d?.moved) this._draw(); }
     if (!d) return;
     if (d.mode === 'pinch') return;
+    // a tap (no drag) on a room of the group while choosing rooms takes it out again
+    if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
@@ -8918,7 +9041,7 @@ class GfcEditor extends HTMLElement {
       else this._draw();
       return;
     }
-    if (d.mode === 'pan' && !d.moved && d.deselect) { if (this._s) { this._s = null; this._panel(); } this._draw(); return; }
+    if (d.mode === 'pan' && !d.moved && d.deselect) { if (this._multi?.size && !this._multiMode) { this._multi.clear(); this._panel(); } if (this._s) { this._s = null; this._panel(); } this._draw(); return; }
     if (d.moved && d.mode === 'move-furn') this._reparentFurn();
     if (d.moved && d.mode === 'move-mk' && this._s?.t === 'ent') this._snapToWindow(this._selObj());
     if (d.moved) { this._draw(); this._panel(); }
@@ -8954,6 +9077,8 @@ class GfcEditor extends HTMLElement {
     if (mod && e.key.toLowerCase() === 'd' && this._s) { e.preventDefault(); this._duplicateSel(); return; }
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (arrows && this._multi?.size > 1) { e.preventDefault(); this._groupNudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); return; }
+    if (e.key === 'Escape' && this._multi?.size) { e.preventDefault(); e.stopPropagation(); this._endMulti(); return; }
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
   _nudge(dx, dy) {
@@ -9162,8 +9287,8 @@ class GfcEditor extends HTMLElement {
         e.at = at;
         if (kind === 'light' && !e.icon) e.icon = hint?.icon || guessLampIcon(id, st);
         if (i < 0) c.entities.push(e);
-        // with a list of layers: the device's layer is there, a TV joins the light layer
-        if (c.layers?.length) { if (kind === 'media') this._addToLayer('light', id); else this._ensureLayer(this._layerDef(kind)); }
+        // with a list of layers: the device's layer is there
+        if (c.layers?.length) this._ensureLayer(this._layerDef(layerOfKind(kind)));
         n++;
       }
     }
@@ -9229,11 +9354,11 @@ class GfcEditor extends HTMLElement {
       const type = builtinType(l);
       // departures come from YAML and hold no devices
       if (VIEW_TYPES.includes(type)) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: [], ents: [], noDevices: true };
-      if (type) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: layerExtras(l, ek) };
+      if (type) return { id: type, type, name: l.name || t(`layer_${type}`), icon: l.icon || LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: layerExtras(l) };
       return l && typeof l === 'object' ? { id: this._layerIdOf(l, i), type: 'custom', name: l.name || t('layer'), icon: l.icon || 'layers', kinds: [].concat(l.show || []), ents: [].concat(l.entities || []), raw: l } : null;
     }).filter(Boolean);
     // built-in layers are always offered for placing devices
-    for (const type of ['light', 'climate', 'cover', 'vacuum']) if (!out.some((L) => L.id === type)) out.push({ id: type, type, name: t(`layer_${type}`), icon: LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: [], hidden: true });
+    for (const type of ['light', 'climate', 'cover', 'vacuum', 'appliances', 'security']) if (!out.some((L) => L.id === type)) out.push({ id: type, type, name: t(`layer_${type}`), icon: LAYER_TYPES[type].icon, kinds: LAYER_TYPES[type].kinds, ents: [], hidden: true });
     if (this._c.departures && !out.some((L) => L.id === 'departures')) out.push({ id: 'departures', type: 'departures', name: t('layer_departures'), icon: LAYER_TYPES.departures.icon, kinds: [], ents: [], hidden: true, noDevices: true });
     if (this._c.departures?.map && !out.some((L) => L.id === 'departures_map')) out.push({ id: 'departures_map', type: 'departures_map', name: t('layer_departures_map'), icon: LAYER_TYPES.departures_map.icon, kinds: [], ents: [], hidden: true, noDevices: true });
     return out;
@@ -9293,7 +9418,7 @@ class GfcEditor extends HTMLElement {
     this._ensureLayer(L);
     const list = this._c.layers, i = list.findIndex((l, j) => this._layerIdOf(l, j) === id);
     if (i < 0) return null;
-    if (builtinType(list[i]) && !Array.isArray(list[i].entities)) list[i] = { ...(typeof list[i] === 'object' ? list[i] : {}), type: builtinType(list[i]), entities: layerExtras(list[i], this._entKinds()) };
+    if (builtinType(list[i]) && !Array.isArray(list[i].entities)) list[i] = { ...(typeof list[i] === 'object' ? list[i] : {}), type: builtinType(list[i]), entities: layerExtras(list[i]) };
     return list[i];
   }
   _addToLayer(id, eid) {
@@ -9578,7 +9703,7 @@ function guessLampIcon(eid, st) {
 }
 
 /* ================================================================== Floor plan editor: inspector panels */
-const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
+const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
 const LAYER_ICONS = ['bulb', 'thermo', 'blinds', 'robot', 'moon', 'shield', 'sparkle', 'home', 'sofa', 'plug', 'fan', 'leaf', 'flame', 'drop', 'bolt', 'tv', 'lock', 'bell'];
 
 Object.assign(GfcEditor.prototype, {
@@ -9597,6 +9722,12 @@ Object.assign(GfcEditor.prototype, {
     const layer = !detail && this._tool === 'layers' && this._editLayer ? this._layerDef(this._editLayer) : null;
     const picker = !detail && this._tool === 'devices' && this._picker ? this._layerDef(this._picker) : null;
     const choose = this._choose;
+    if (this._multiOn() && !choose) {
+      if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
+      I.innerHTML = ''; this._view = 'm';
+      this._pMulti(I);
+      return;
+    }
     const view = choose ? `c:${choose.key}` : tileP ? `v:${tileP.id}` : tileB ? `b:${tileB.id}:${this._tb.i}` : detail ? `d:${s.t}` : layer ? `e:${layer.id}` : picker ? `p:${picker.id}` : `t:${this._tool}`;
     if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
     const keep = view === this._view ? I.scrollTop : null;
@@ -9840,6 +9971,11 @@ Object.assign(GfcEditor.prototype, {
         list.append(row);
       });
       I.append(list);
+      if (c.rooms.length > 1) {
+        const mb = this._btn(`${icon('check')}<span>${esc(t('ed_multi'))}</span>`, 'wide', () => this._startMulti());
+        mb.style.marginTop = '10px';
+        I.append(mb);
+      }
     } else I.append(this._el(esc(t('ed_rooms_empty')), 'eempty'));
     if (c.rooms.length && this._areas().length && !missing) this._areaChips(I);
     if (this._areas().length) {
@@ -9924,6 +10060,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
     I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
+    this._roomIconFields(I, r);
     const R = r.rect;
     const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
     const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
@@ -9943,6 +10080,11 @@ Object.assign(GfcEditor.prototype, {
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
+    if (this._c.rooms.length > 1) {
+      const mr = mk('div', 'ebtns');
+      mr.append(this._btn(`${icon('check')}<span>${esc(t('ed_multi'))}</span>`, '', () => this._startMulti()));
+      I.append(mr);
+    }
   },
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
@@ -10532,12 +10674,14 @@ Object.assign(GfcEditor.prototype, {
   _p_tiles(I) {
     const c = this._c;
     I.append(this._el(`<h2>${esc(t('ed_tool_tiles'))}</h2><p class="lead">${esc(t(this._mode === 'phone' ? 'ed_tiles_phone' : 'ed_tiles_lead'))}</p>`));
-    this._viewSwitch(I);
-    this._cardBarSection(I);
-    I.append(this._el(`<h3>${esc(t('ed_infoTiles'))}</h3>`));
+    // which built-in tiles show at all – first, so they are easy to switch off
+    I.append(this._el(`<h3>${esc(t('ed_showTiles'))}</h3>`));
     const tg = (label, on, fn) => I.append(this._fieldEl(label, this._tglEl(on, (v) => this._change(() => fn(v))), true));
+    tg(t('ed_tile_cardLong'), c.layer_card !== false, (v) => { if (v) delete c.layer_card; else c.layer_card = false; });
     tg(t('ed_tile_weather'), c.weather !== false, (v) => { if (v) delete c.weather; else c.weather = false; });
     tg(t('ed_tile_indoor'), c.indoor !== false, (v) => { if (v) delete c.indoor; else c.indoor = false; });
+    this._viewSwitch(I);
+    this._cardBarSection(I);
     this._doorPanel(I);
     this._ownTilesSection(I);
     // only the places of the view shown (the options stay)
@@ -10553,11 +10697,42 @@ Object.assign(GfcEditor.prototype, {
     if (k === 'card' || k === 'bar') { this._cardBarPanel(I, k); return; }
     const o = this._widGet(k), inPlan = !!this._card?._M?.widgets?.[k];
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : 'ed_tileSide'))}</p>`));
+    if (k === 'weather' || k === 'indoor') this._hideTileBtn(I, () => { this._c[k] = false; });
     if (o.rect) {
       const b = this._btn(`${icon('wand')}<span>${esc(t('ed_auto'))}</span>`, 'wide', () => this._change(() => this._widSet(k, { rect: null }), { keepSel: true }));
       I.append(b);
     }
     I.append(this._el(`<p class="small">${esc(t('ed_viewsApart'))}</p>`));
+  },
+
+  /* a symbol for the room – beside its name or instead of it */
+  _roomIconFields(I, r) {
+    const setIcon = (v) => this._change(() => { if (v) r.icon = v; else { delete r.icon; delete r.label_mode; } }, { keepSel: true });
+    const inp = this._inp(r.icon || '', () => {}, { placeholder: 'mdi:sofa' });
+    inp.addEventListener('change', () => setIcon(inp.value.trim()));
+    I.append(this._fieldEl(t('ed_roomIcon'), inp));
+    const chips = mk('div', 'echips');
+    chips.style.marginTop = '8px';
+    for (const k of ROOM_ICONS) {
+      const b = mk('button', `echip${r.icon === k ? ' done' : ''}`, icon(k));
+      b.title = k;
+      b.addEventListener('click', () => setIcon(r.icon === k ? '' : k));
+      chips.append(b);
+    }
+    I.append(chips);
+    I.append(this._el(`<p class="small">${esc(t('ed_roomIconHelp'))}</p>`));
+    if (r.icon) {
+      const v = ['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both';
+      I.append(this._fieldEl(t('ed_roomShow'), this._segEl([['name', t('ed_show_name')], ['icon', t('ed_show_icon')], ['both', t('ed_show_both')]], v,
+        (x) => this._change(() => { if (x === 'both') delete r.label_mode; else r.label_mode = x; }, { keepSel: true }))));
+    }
+  },
+
+  /* a built-in tile switched off from its own settings (on again under Tiles) */
+  _hideTileBtn(I, off) {
+    const b = this._btn(`${icon('close')}<span>${esc(t('ed_hideTile'))}</span>`, 'wide', () => { this._change(() => { off(); this._s = null; }); this._toast(t('ed_tileHidden')); });
+    b.style.margin = '4px 0 10px';
+    I.append(b);
   },
 
   /* ---------------------------------------------------------------- settings */
@@ -10566,6 +10741,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<h2>${esc(t('ed_tool_settings'))}</h2>`));
     const set = (k, v, dflt) => { if (v === dflt || v === '' || v == null) delete c[k]; else c[k] = v; };
     I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
+    I.append(this._fieldEl(t('ed_theme'), this._segEl([['dark', t('ed_theme_dark'), 'moon'], ['light', t('ed_theme_light'), 'sun'], ['auto', t('ed_auto')]], c.theme || 'dark', (v) => this._change(() => set('theme', v, 'dark')))));
+    I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));
@@ -11583,6 +11760,7 @@ Object.assign(GfcEditor.prototype, {
     list.style.marginTop = '0';
     for (const k of ['card', 'bar']) {
       if (k === 'bar' && (M?.layers.length || 0) < 2) continue;
+      if (k === 'card' && this._c.layer_card === false) continue;
       const o = this._widGet(k), inPlan = !!M?.widgets?.[k];
       const where = phone && !inPlan ? t(k === 'card' ? 'ed_placeBelow' : 'ed_placeBottom') : t(o.rect ? 'ed_placedByYou' : 'ed_auto');
       const what = k === 'card' ? t(`ed_card_${M?.wopt?.size || 'normal'}`) : phone && !inPlan ? '' : t(M?.wopt?.barH ? 'ed_barH' : 'ed_barV');
@@ -11599,6 +11777,7 @@ Object.assign(GfcEditor.prototype, {
     const o = this._widGet(k), phone = this._mode === 'phone', M = this._card?._M, inPlan = !!M?.widgets?.[k];
     const lead = o.rect ? 'ed_tileManual' : inPlan ? 'ed_tileAuto' : !phone ? 'ed_tileSide' : o.place === 'plan' ? 'ed_noFreeSpot' : k === 'card' ? 'ed_cardBelowLead' : 'ed_barDockLead';
     I.append(this._el(`<h2>${esc(t(`ed_tile_${k}`))}</h2><p class="lead">${esc(t(k === 'card' ? 'ed_cardWhat' : 'ed_barWhat'))} ${esc(t(lead))}</p>`));
+    if (k === 'card') this._hideTileBtn(I, () => { this._c.layer_card = false; });
     this._viewSwitch(I);
     const set = (patch) => this._change(() => this._widSet(k, patch), { keepSel: true });
     if (phone) {
@@ -11658,6 +11837,15 @@ Object.assign(GfcEditor.prototype, {
     }));
     b.style.marginTop = '10px';
     I.append(b);
+    // straight to a tile of buttons: lights that are in no room, scripts, scenes …
+    const bb = this._btn(`${icon('press')}<span>${esc(t('ed_newBtnTile'))}</span>`, 'wide', () => this._change(() => {
+      const id = `tile_${uid()}`;
+      this._c.tiles = [...this._tiles(), { id, buttons: [] }];
+      this._s = { t: 'tile', id };
+      this._tilePick = id; this._tb = null;
+    }));
+    bb.style.marginTop = '8px';
+    I.append(bb);
   },
 
   /* a tile's settings: name, values or a Home Assistant card, icon, actions, size */
@@ -11941,7 +12129,7 @@ Object.assign(STR.en, {
   ed_actDefault: (x) => `Default: a tap ${x}, holding opens the room, a double tap does nothing.`,
   ed_dt_toggle: 'switches it on or off', ed_dt_cover: 'moves it up or down', ed_dt_press: 'runs it', ed_dt_room: 'opens the room', ed_dt_info: 'opens the info dialog',
   ed_tileActDefault: 'Default: a tap opens the info of the first value, holding opens its device page.',
-  ed_ownTiles: 'Own tiles', ed_ownTilesNone: 'Values of your choice, buttons or any Home Assistant card – in the same glass look.', ed_newTile: 'Add a tile',
+  ed_ownTiles: 'Own tiles', ed_ownTilesNone: 'Values of your choice, buttons or any Home Assistant card – in the same glass look.', ed_newTile: 'Add a tile', ed_newBtnTile: 'Add a tile of buttons (lights, scripts, scenes)',
   ed_nValues: (n) => (n ? `${n} ${pl(n, 'value', 'values')}` : 'No values yet'), ed_tileCardOf: (x) => `Home Assistant card · ${x}`,
   ed_tileShows: 'Shows', ed_tileValues: 'Values', ed_tileCard: 'HA card', ed_tileValuesHead: 'Values – the first one large', ed_tileBig: 'large',
   ed_tileMakeBig: 'Show large', ed_addValue: 'Add a value', ed_addValueTo: (n) => `Values for “${n}”`,
@@ -11952,7 +12140,8 @@ Object.assign(STR.en, {
   ed_tileSize: 'Size', ed_tileWidth: 'Width', ed_tileHeight: 'Height', ed_deleteTile: 'Remove tile',
   ed_tileSide: 'No free corner in the plan – it stands next to it (on a phone below it).',
   ed_arrangeFor: 'Arranging for', ed_viewsApart: 'Laptop and phone are arranged separately – what you change here is only for this view.',
-  ed_cardAndBar: 'Layer card & layer bar', ed_infoTiles: 'Tiles', ed_placedByYou: 'placed by you',
+  ed_cardAndBar: 'Layer card & layer bar', ed_infoTiles: 'Tiles', ed_showTiles: 'Show these tiles', ed_tile_cardLong: 'Layer card (mode, all off)',
+  ed_hideTile: 'Hide this tile', ed_tileHidden: 'Hidden – switch it on again under Tiles', ed_placedByYou: 'placed by you',
   ed_cardWhat: 'The overview of the layer shown, with “Mode” and “All off”.', ed_barWhat: 'Switches between the layers.',
   ed_cardSize: 'Size', ed_card_normal: 'Normal', ed_card_small: 'Small', ed_card_mini: 'Smaller',
   ed_cardHelp: 'Small: the state with round buttons for mode and “All off”. Smaller: without the strip below as well. With little room the card leaves out what it can do without, so everything stays legible.',
@@ -11982,7 +12171,7 @@ Object.assign(STR.de, {
   ed_actDefault: (x) => `Standard: Antippen ${x}, Halten öffnet den Raum, Doppeltippen tut nichts.`,
   ed_dt_toggle: 'schaltet ein oder aus', ed_dt_cover: 'fährt hoch oder runter', ed_dt_press: 'löst aus', ed_dt_room: 'öffnet den Raum', ed_dt_info: 'öffnet den Info-Dialog',
   ed_tileActDefault: 'Standard: Antippen öffnet die Info des ersten Werts, Halten seine Geräteseite.',
-  ed_ownTiles: 'Eigene Kacheln', ed_ownTilesNone: 'Werte deiner Wahl, Buttons oder eine beliebige Home-Assistant-Karte – im gleichen Glas-Look.', ed_newTile: 'Kachel hinzufügen',
+  ed_ownTiles: 'Eigene Kacheln', ed_ownTilesNone: 'Werte deiner Wahl, Buttons oder eine beliebige Home-Assistant-Karte – im gleichen Glas-Look.', ed_newTile: 'Kachel hinzufügen', ed_newBtnTile: 'Kachel mit Buttons (Lampen, Skripte, Szenen)',
   ed_nValues: (n) => (n ? `${n} ${pl(n, 'Wert', 'Werte')}` : 'Noch keine Werte'), ed_tileCardOf: (x) => `Home-Assistant-Karte · ${x}`,
   ed_tileShows: 'Zeigt', ed_tileValues: 'Werte', ed_tileCard: 'HA-Karte', ed_tileValuesHead: 'Werte – der erste groß', ed_tileBig: 'groß',
   ed_tileMakeBig: 'Groß zeigen', ed_addValue: 'Wert hinzufügen', ed_addValueTo: (n) => `Werte für „${n}“`,
@@ -11993,7 +12182,8 @@ Object.assign(STR.de, {
   ed_tileSize: 'Größe', ed_tileWidth: 'Breite', ed_tileHeight: 'Höhe', ed_deleteTile: 'Kachel entfernen',
   ed_tileSide: 'Keine freie Ecke im Plan – sie steht daneben (am Handy darunter).',
   ed_arrangeFor: 'Anordnen für', ed_viewsApart: 'Laptop und Handy werden getrennt angeordnet – was du hier änderst, gilt nur für diese Ansicht.',
-  ed_cardAndBar: 'Ebenen-Karte & Ebenen-Leiste', ed_infoTiles: 'Kacheln', ed_placedByYou: 'von dir platziert',
+  ed_cardAndBar: 'Ebenen-Karte & Ebenen-Leiste', ed_infoTiles: 'Kacheln', ed_showTiles: 'Diese Kacheln zeigen', ed_tile_cardLong: 'Ebenen-Karte (Modus, alles aus)',
+  ed_hideTile: 'Kachel ausblenden', ed_tileHidden: 'Ausgeblendet – unter Kacheln wieder einschalten', ed_placedByYou: 'von dir platziert',
   ed_cardWhat: 'Die Übersicht der gezeigten Ebene, mit „Mode“ und „Alle aus“.', ed_barWhat: 'Wechselt zwischen den Ebenen.',
   ed_cardSize: 'Größe', ed_card_normal: 'Normal', ed_card_small: 'Klein', ed_card_mini: 'Kleiner',
   ed_cardHelp: 'Klein: der Zustand mit runden Knöpfen für Mode und „Alle aus“. Kleiner: zusätzlich ohne den Streifen darunter. Bei wenig Platz lässt die Karte weg, was sie nicht braucht – so bleibt alles lesbar.',
@@ -12029,7 +12219,7 @@ Object.assign(STR.en, {
   ed_haFloorHelp: 'Rooms from areas then uses only the areas on this floor, and they come first in the area list. Areas of other floors (a staircase, a deck …) can still be linked to rooms here.', ed_areasOther: 'Other floors',
   ed_floorEarlier: 'Move left', ed_floorLater: 'Move right', ed_floorDelete: 'Delete floor',
   ed_floorDelTitle: 'Delete this floor?', ed_floorDelText: 'Its rooms, windows and devices on the plan are removed. The other floors stay.',
-  ed_floorDeleted: 'Floor deleted', ed_floorEdit: 'Floor settings',
+  ed_floorDeleted: 'Floor deleted', ed_floorDup: 'Duplicate floor', ed_floorCopy: (n) => `${n} (copy)`, ed_floorDuped: (n) => `${n} added`, ed_floorEdit: 'Floor settings',
 });
 Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floor: 'Etage', ed_floorN: (n) => `Etage ${n}`, ed_addFloor: 'Etage hinzufügen', ed_floorAdded: (n) => `${n} hinzugefügt – zeichne ihre Räume`,
@@ -12039,6 +12229,7 @@ Object.assign(STR.de, {
   ed_floorEarlier: 'Nach links', ed_floorLater: 'Nach rechts', ed_floorDelete: 'Etage löschen',
   ed_floorDelTitle: 'Diese Etage löschen?', ed_floorDelText: 'Ihre Räume, Fenster und Geräte im Plan werden entfernt. Die anderen Etagen bleiben.',
   ed_floorDeleted: 'Etage gelöscht', ed_floorEdit: 'Etage einstellen',
+  ed_floorDup: 'Etage duplizieren', ed_floorCopy: (n) => `${n} (Kopie)`, ed_floorDuped: (n) => `${n} hinzugefügt`,
 });
 
 const pickOwn = (c) => Object.fromEntries(FLOOR_OWN_KEYS.filter((k) => c?.[k] !== undefined).map((k) => [k, c[k]]));
@@ -12132,6 +12323,7 @@ Object.assign(GfcEditor.prototype, {
   _loadFloor(cfg) {
     this._c = normEditorConfig(cfg);
     this._undo = []; this._redo = [];
+    this._multi?.clear(); this._multiMode = false;
     this._s = null; this._pending = null; this._scaleCheck = null; this._pasting = false; this._measure = null;
     this._editLayer = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
     this._fix = null; this._viewTouched = false; this._liveKey = null;
@@ -12170,6 +12362,20 @@ Object.assign(GfcEditor.prototype, {
     this._fl = id;
     this._loadFloor(this._floorView(sh, id));
     this._toast(t('ed_floorAdded', name));
+  },
+  /* a copy of the floor being edited (rooms, windows, devices, tiles …), right after it */
+  _dupFloor() {
+    if (!this._fls) return;
+    this._stashFloor();
+    const i = this._floorIdx(), f = this._fls[i], used = new Set(this._fls.map((x) => x.id));
+    const name = t('ed_floorCopy', f.name);
+    let id = `${f.id}_copy`;
+    while (used.has(id)) id += '_';
+    this._fls.splice(i + 1, 0, { ...deep(f), id, name });
+    const sh = this._shared();
+    this._fl = id;
+    this._loadFloor(this._floorView(sh, id));
+    this._toast(t('ed_floorDuped', name));
   },
   _moveFloor(d) {
     const i = this._floorIdx(), j = i + d;
@@ -12223,6 +12429,9 @@ Object.assign(GfcEditor.prototype, {
     if (i > 0) row.append(this._btn(`${icon('chevL')}<span>${esc(t('ed_floorEarlier'))}</span>`, '', () => this._moveFloor(-1)));
     if (i < this._fls.length - 1) row.append(this._btn(`<span>${esc(t('ed_floorLater'))}</span>${icon('chevR')}`, '', () => this._moveFloor(1)));
     if (row.children.length) I.append(row);
+    const dup = mk('div', 'ebtns');
+    dup.append(this._btn(`${icon('copy')}<span>${esc(t('ed_floorDup'))}</span>`, '', () => this._dupFloor()));
+    I.append(dup);
     const del = mk('div', 'ebtns');
     del.append(this._delBtn(t('ed_floorDelete'), () => this._deleteFloor(), 'all'));
     I.append(del);
@@ -12233,13 +12442,21 @@ Object.assign(GfcEditor.prototype, {
  * A room can be made of several rectangles: draw them as rooms, then merge one into the other (its rectangle becomes
  * one of the room's `parts`, its furniture comes along). Splitting turns the parts into rooms of their own again. */
 
+const ROOM_ICONS = ['sofa', 'bed', 'table', 'desk', 'fridge', 'bath', 'shower', 'toilet', 'washer', 'stairs', 'tv', 'book', 'coffee', 'sprout', 'car', 'home', 'sun', 'door'].filter((k) => ICONS[k]);
+
 Object.assign(STR.en, {
+  ed_theme: 'Look', ed_theme_dark: 'Dark', ed_theme_light: 'Light', ed_theme_help: 'Auto follows the dark mode of Home Assistant on each device.',
+  ed_roomIcon: 'Icon', ed_roomIconHelp: 'A glass symbol above, or any Home Assistant icon such as mdi:stairs.', ed_roomShow: 'Show',
+  ed_show_name: 'Name', ed_show_icon: 'Icon', ed_show_both: 'Both',
   ed_shape: 'Shape', ed_shapeHelp: 'For an L-shaped room: draw the second rectangle as a room next to it, then merge it in here.',
   ed_shapeHelp2: 'This room is made of several rectangles. Split it to edit them one by one.',
   ed_merge: 'Merge another room into this', ed_mergeTap: 'Now tap the room to merge in', ed_split: 'Split into rectangles',
   ed_merged: (n) => `${n} merged in`, ed_mergeTouch: 'Only rooms that touch can be merged', ed_splitDone: (n) => `Split into ${n} rooms`,
 });
 Object.assign(STR.de, {
+  ed_theme: 'Aussehen', ed_theme_dark: 'Dunkel', ed_theme_light: 'Hell', ed_theme_help: 'Automatisch folgt dem Dunkelmodus von Home Assistant auf jedem Gerät.',
+  ed_roomIcon: 'Symbol', ed_roomIconHelp: 'Ein Glas-Symbol oben oder ein Home-Assistant-Symbol wie mdi:stairs.', ed_roomShow: 'Zeigen',
+  ed_show_name: 'Name', ed_show_icon: 'Symbol', ed_show_both: 'Beides',
   ed_shape: 'Form', ed_shapeHelp: 'Für einen L-förmigen Raum: zeichne das zweite Rechteck als Raum daneben und füge es hier hinzu.',
   ed_shapeHelp2: 'Dieser Raum besteht aus mehreren Rechtecken. Teile ihn, um sie einzeln zu bearbeiten.',
   ed_merge: 'Anderen Raum hinzufügen', ed_mergeTap: 'Tippe jetzt auf den Raum, der dazukommt', ed_split: 'In Rechtecke teilen',
@@ -12283,6 +12500,122 @@ Object.assign(GfcEditor.prototype, {
       r.parts = [];
     }, { keepSel: true });
     this._toast(t('ed_splitDone', n));
+  },
+});
+
+/* ================================================================== Floor plan editor: several rooms at once
+ * Shift / ⌘ / Ctrl click (or "Select several rooms" on a touch screen) adds rooms to a group. Dragging one of them,
+ * or the arrow keys, moves the whole group with everything inside: devices, furniture, windows on its outer walls,
+ * the front door, the door opener and the vacuum dock. */
+
+Object.assign(STR.en, {
+  ed_multi: 'Select several rooms', ed_multiN: (n) => `${n} rooms selected`, ed_multi1: 'Tap more rooms to add them',
+  ed_multiLead: 'Drag one of them to move them all, with their devices, furniture and windows. Arrow keys nudge them (Shift for larger steps). Tap a room again to take it out.',
+  ed_multiKeys: 'Tip: on a computer, Shift-click or ⌘-click rooms to select several.', ed_multiDone: 'Done',
+});
+Object.assign(STR.de, {
+  ed_multi: 'Mehrere Räume auswählen', ed_multiN: (n) => `${n} Räume ausgewählt`, ed_multi1: 'Tippe weitere Räume an, um sie hinzuzufügen',
+  ed_multiLead: 'Ziehe einen davon, um alle zu verschieben – mit Geräten, Möbeln und Fenstern. Pfeiltasten schieben sie (mit Umschalt in größeren Schritten). Tippe einen Raum erneut an, um ihn herauszunehmen.',
+  ed_multiKeys: 'Tipp: am Computer Räume mit Umschalt- oder ⌘-Klick auswählen.', ed_multiDone: 'Fertig',
+});
+
+Object.assign(GfcEditor.prototype, {
+  _multiOn() { return !!(this._multiMode || this._multi?.size > 1); },
+  /* add a room to the group or take it out; the room selected so far starts the group */
+  _toggleMulti(i) {
+    if (!this._multi) this._multi = new Set();
+    if (!this._multi.size && this._s?.t === 'room' && this._s.i !== i) this._multi.add(this._s.i);
+    if (this._multi.has(i)) this._multi.delete(i); else this._multi.add(i);
+    this._s = this._multi.size === 1 && !this._multiMode ? { t: 'room', i: [...this._multi][0] } : null;
+    if (this._multi.size === 1 && !this._multiMode) this._multi.clear();
+    this._draw(); this._panel();
+  },
+  _startMulti() {
+    this._multi = new Set(this._s?.t === 'room' ? [this._s.i] : []);
+    this._multiMode = true;
+    this._s = null;
+    this._draw(); this._panel();
+  },
+  _endMulti() {
+    const one = this._multi?.size === 1 ? [...this._multi][0] : null;
+    this._multi?.clear();
+    this._multiMode = false;
+    this._s = one != null ? { t: 'room', i: one } : null;
+    this._draw(); this._panel();
+  },
+  /* a press on room i: shift / ⌘ adds or removes it, on a room of the group starts moving the group */
+  _multiDown(e, i, base) {
+    if (e.shiftKey || e.metaKey || e.ctrlKey) { this._toggleMulti(i); return true; }
+    if (this._multiOn() && this._multi?.has(i)) { this._d = { ...base, mode: 'move-group', toggle: i, ...this._groupStart([...this._multi]) }; return true; }
+    if (this._multiMode) { this._toggleMulti(i); return true; }
+    return false;
+  },
+  /* everything that moves along with the group, as it is now */
+  _groupStart(idxs) {
+    const c = this._c, G = new Set(idxs);
+    const rects = idxs.flatMap((i) => [c.rooms[i].rect, ...(c.rooms[i].parts || [])]);
+    const inG = (p) => p && rects.some((q) => inRect(q, p));
+    const onWall = (s) => {
+      const q = normSeg(s);
+      return q && rects.some((R) => (segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1));
+    };
+    // a window between a group room and a room that stays, stays as well
+    const shared = (s) => c.rooms.some((o, j) => !G.has(j) && [o.rect, ...(o.parts || [])].some((R) => segDist(R, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1));
+    return {
+      group: idxs, origs: idxs.map((i) => deep(c.rooms[i])),
+      ents: c.entities.map((x, j) => (inG(x.at) ? [j, [...x.at]] : null)).filter(Boolean),
+      hints: (this._hints || []).filter((x) => inG(x.at)).map((x) => [x, [...x.at]]),
+      wins: c.windows.map((s, j) => (onWall(s) && !shared(normSeg(s)) ? [j, deep(s)] : null)).filter(Boolean),
+      door: c.door?.at && inG(c.door.at) ? [...c.door.at] : null,
+      dock: c.vacuum?.dock && inG(c.vacuum.dock) ? [...c.vacuum.dock] : null,
+      ent: c.entrance && onWall(c.entrance) && !shared(normSeg(c.entrance)) ? deep(c.entrance) : null,
+    };
+  },
+  _groupApply(d, ddx, ddy) {
+    const c = this._c;
+    d.group.forEach((i, k) => {
+      const o = d.origs[k], room = c.rooms[i];
+      room.rect = [o.rect[0] + ddx, o.rect[1] + ddy, o.rect[2] + ddx, o.rect[3] + ddy];
+      if (o.parts) room.parts = o.parts.map((q) => [q[0] + ddx, q[1] + ddy, q[2] + ddx, q[3] + ddy]);
+      if (o.furniture) room.furniture = o.furniture.map((f) => shiftFurn(f, ddx, ddy));
+    });
+    for (const [j, at] of d.ents) c.entities[j].at = [r0(at[0] + ddx), r0(at[1] + ddy)];
+    for (const [x, at] of d.hints) x.at = [r0(at[0] + ddx), r0(at[1] + ddy)];
+    for (const [j, s] of d.wins) c.windows[j] = shiftSeg(s, ddx, ddy);
+    if (d.door) c.door.at = [r0(d.door[0] + ddx), r0(d.door[1] + ddy)];
+    if (d.dock) c.vacuum.dock = [r0(d.dock[0] + ddx), r0(d.dock[1] + ddy)];
+    if (d.ent) c.entrance = shiftSeg(d.ent, ddx, ddy);
+  },
+  /* while dragging: on the grid */
+  _groupMove(d, dx, dy) {
+    const rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
+    const ddx = rd(dx), ddy = rd(dy);
+    d.tap = false;
+    this._groupApply(d, ddx, ddy);
+    this._guides = null;
+  },
+  _groupNudge(dx, dy) {
+    const d = this._groupStart([...this._multi]);
+    this._change(() => this._groupApply(d, dx, dy), { keepSel: true, panel: false });
+  },
+
+  /* the panel while several rooms are selected */
+  _pMulti(I) {
+    const n = this._multi?.size || 0, c = this._c;
+    I.append(this._el(`<h2>${esc(n > 1 ? t('ed_multiN', n) : t('ed_multi'))}</h2><p class="lead">${esc(n > 1 ? t('ed_multiLead') : t('ed_multi1'))}</p>`));
+    if (n) {
+      const chips = mk('div', 'echips');
+      for (const i of this._multi) {
+        const b = mk('button', 'echip', `${esc(c.rooms[i]?.name || t('ed_room'))}${icon('close')}`);
+        b.addEventListener('click', () => this._toggleMulti(i));
+        chips.append(b);
+      }
+      I.append(chips);
+    }
+    const row = mk('div', 'ebtns');
+    row.append(this._btn(`${icon('check')}<span>${esc(t('ed_multiDone'))}</span>`, 'primary', () => this._endMulti()));
+    I.append(row);
+    if (!this._multiMode) I.append(this._el(`<p class="small">${esc(t('ed_multiKeys'))}</p>`));
   },
 });
 

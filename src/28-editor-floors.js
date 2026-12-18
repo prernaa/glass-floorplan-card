@@ -10,7 +10,7 @@ Object.assign(STR.en, {
   ed_haFloorHelp: 'Rooms from areas then uses only the areas on this floor, and they come first in the area list. Areas of other floors (a staircase, a deck …) can still be linked to rooms here.', ed_areasOther: 'Other floors',
   ed_floorEarlier: 'Move left', ed_floorLater: 'Move right', ed_floorDelete: 'Delete floor',
   ed_floorDelTitle: 'Delete this floor?', ed_floorDelText: 'Its rooms, windows and devices on the plan are removed. The other floors stay.',
-  ed_floorDeleted: 'Floor deleted', ed_floorEdit: 'Floor settings',
+  ed_floorDeleted: 'Floor deleted', ed_floorDup: 'Duplicate floor', ed_floorCopy: (n) => `${n} (copy)`, ed_floorDuped: (n) => `${n} added`, ed_floorEdit: 'Floor settings',
 });
 Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floor: 'Etage', ed_floorN: (n) => `Etage ${n}`, ed_addFloor: 'Etage hinzufügen', ed_floorAdded: (n) => `${n} hinzugefügt – zeichne ihre Räume`,
@@ -20,6 +20,7 @@ Object.assign(STR.de, {
   ed_floorEarlier: 'Nach links', ed_floorLater: 'Nach rechts', ed_floorDelete: 'Etage löschen',
   ed_floorDelTitle: 'Diese Etage löschen?', ed_floorDelText: 'Ihre Räume, Fenster und Geräte im Plan werden entfernt. Die anderen Etagen bleiben.',
   ed_floorDeleted: 'Etage gelöscht', ed_floorEdit: 'Etage einstellen',
+  ed_floorDup: 'Etage duplizieren', ed_floorCopy: (n) => `${n} (Kopie)`, ed_floorDuped: (n) => `${n} hinzugefügt`,
 });
 
 const pickOwn = (c) => Object.fromEntries(FLOOR_OWN_KEYS.filter((k) => c?.[k] !== undefined).map((k) => [k, c[k]]));
@@ -113,6 +114,7 @@ Object.assign(GfcEditor.prototype, {
   _loadFloor(cfg) {
     this._c = normEditorConfig(cfg);
     this._undo = []; this._redo = [];
+    this._multi?.clear(); this._multiMode = false;
     this._s = null; this._pending = null; this._scaleCheck = null; this._pasting = false; this._measure = null;
     this._editLayer = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
     this._fix = null; this._viewTouched = false; this._liveKey = null;
@@ -151,6 +153,20 @@ Object.assign(GfcEditor.prototype, {
     this._fl = id;
     this._loadFloor(this._floorView(sh, id));
     this._toast(t('ed_floorAdded', name));
+  },
+  /* a copy of the floor being edited (rooms, windows, devices, tiles …), right after it */
+  _dupFloor() {
+    if (!this._fls) return;
+    this._stashFloor();
+    const i = this._floorIdx(), f = this._fls[i], used = new Set(this._fls.map((x) => x.id));
+    const name = t('ed_floorCopy', f.name);
+    let id = `${f.id}_copy`;
+    while (used.has(id)) id += '_';
+    this._fls.splice(i + 1, 0, { ...deep(f), id, name });
+    const sh = this._shared();
+    this._fl = id;
+    this._loadFloor(this._floorView(sh, id));
+    this._toast(t('ed_floorDuped', name));
   },
   _moveFloor(d) {
     const i = this._floorIdx(), j = i + d;
@@ -204,6 +220,9 @@ Object.assign(GfcEditor.prototype, {
     if (i > 0) row.append(this._btn(`${icon('chevL')}<span>${esc(t('ed_floorEarlier'))}</span>`, '', () => this._moveFloor(-1)));
     if (i < this._fls.length - 1) row.append(this._btn(`<span>${esc(t('ed_floorLater'))}</span>${icon('chevR')}`, '', () => this._moveFloor(1)));
     if (row.children.length) I.append(row);
+    const dup = mk('div', 'ebtns');
+    dup.append(this._btn(`${icon('copy')}<span>${esc(t('ed_floorDup'))}</span>`, '', () => this._dupFloor()));
+    I.append(dup);
     const del = mk('div', 'ebtns');
     del.append(this._delBtn(t('ed_floorDelete'), () => this._deleteFloor(), 'all'));
     I.append(del);

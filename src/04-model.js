@@ -32,23 +32,30 @@ const FURN_KINDS = {
 
 /* Built-in layers: which kinds of placed devices they show */
 const LAYER_TYPES = {
-  light: { icon: 'bulb', kinds: ['light', 'door'] },
+  light: { icon: 'bulb', kinds: ['light'] },
   climate: { icon: 'thermo', kinds: ['climate'] },
   cover: { icon: 'blinds', kinds: ['cover'] },
   vacuum: { icon: 'robot', kinds: ['vacuum'] },
+  /* TV, speakers, fridge, dishwasher, washer, smart plugs … */
+  appliances: { icon: 'plug', kinds: ['media', 'appliance'] },
+  /* door and window contacts, locks, the alarm, leak / smoke / motion sensors, cameras, the front door opener */
+  security: { icon: 'shield', kinds: ['security', 'door'] },
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
-const SHOW_KINDS = ['light', 'media', 'door', 'climate', 'cover'];
+const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'door', 'climate', 'cover'];
 /* A built-in layer in the configuration: 'light', or { type: 'light', entities: [...] } with extra devices of any kind */
 const builtinType = (l) => (typeof l === 'string' ? (LAYER_TYPES[l] ? l : null) : l && LAYER_TYPES[l.type] && !l.show ? l.type : null);
-/* the extra devices of a built-in layer (ents: [{ entity, kind }]) – before there were extras, TVs belonged to the light layer */
-function layerExtras(l, ents) {
-  if (l && typeof l === 'object' && Array.isArray(l.entities)) return l.entities.slice();
-  return builtinType(l) === 'light' ? ents.filter((e) => e.kind === 'media').map((e) => e.entity) : [];
+/* the extra devices of a built-in layer (TVs have their own layer now: appliances) */
+function layerExtras(l) {
+  return l && typeof l === 'object' && Array.isArray(l.entities) ? l.entities.slice() : [];
 }
+/* the built-in layer a kind of device belongs to */
+const layerOfKind = (k) => Object.keys(LAYER_TYPES).find((ty) => LAYER_TYPES[ty].kinds.includes(k)) || null;
+const SECURITY_CLASSES = ['door', 'window', 'garage_door', 'opening', 'moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'tamper', 'motion', 'occupancy', 'presence', 'vibration', 'lock', 'sound'];
+const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
 
 function kindOf(eid, st) {
   const d = domainOf(eid), dc = st?.attributes?.device_class;
@@ -57,6 +64,10 @@ function kindOf(eid, st) {
   if (d === 'climate' || d === 'water_heater' || d === 'humidifier') return 'climate';
   if (d === 'sensor' && (dc === 'temperature' || dc === 'humidity')) return 'climate';
   if (d === 'cover') return 'cover';
+  if (['lock', 'alarm_control_panel', 'siren', 'camera', 'valve'].includes(d)) return 'security';
+  if (d === 'binary_sensor' && SECURITY_CLASSES.includes(dc)) return 'security';
+  if (['switch', 'fan', 'remote', 'select', 'button', 'binary_sensor', 'sensor'].includes(d) && APPLIANCE_WORDS.test(`${eid} ${st?.attributes?.friendly_name || ''}`)) return 'appliance';
+  if (d === 'switch' && ['outlet', 'switch'].includes(dc)) return 'appliance';
   return 'other';
 }
 
@@ -313,7 +324,9 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     ids.add(id);
     const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
+      // a symbol for the room: beside its name, or instead of it (label_mode: icon)
+      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -392,10 +405,12 @@ function buildLayers(M) {
   let list = M.cfg.layers;
   if (!Array.isArray(list) || !list.length) {
     list = [];
-    if (M.ents.some((e) => e.kind === 'light' || e.kind === 'media') || M.door) list.push('light');
+    if (M.ents.some((e) => e.kind === 'light')) list.push('light');
     if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
     if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
     if (M.vac) list.push('vacuum');
+    if (M.ents.some((e) => e.kind === 'media' || e.kind === 'appliance')) list.push('appliances');
+    if (M.ents.some((e) => e.kind === 'security') || M.door) list.push('security');
     // the plan always comes first, the departures after it
     if (!list.length) list.push('light');
     if (M.dep) list.push('departures');
@@ -406,7 +421,7 @@ function buildLayers(M) {
     let L;
     const type = builtinType(l);
     if (type) {
-      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l, M.ents)) };
+      L = { id: type, type, name: l.name || null, icon: l.icon || LAYER_TYPES[type].icon, kinds: new Set(LAYER_TYPES[type].kinds), ents: new Set(layerExtras(l)) };
     } else if (l && typeof l === 'object') {
       L = {
         id: String(l.id || `layer_${slug(l.name) || i + 1}`), type: 'custom', name: l.name || null, icon: l.icon || 'layers',
@@ -478,7 +493,8 @@ function placeWidgets(M, mobile) {
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
   const needBar = M.layers.length > 1 && (!mobile || !!ob.rect || ob.place === 'plan');
-  const needCard = !mobile || !!oc.rect || oc.place === 'plan';
+  // `layer_card: false` hides the layer card (mode, all off) everywhere
+  const needCard = M.cfg.layer_card !== false && (!mobile || !!oc.rect || oc.place === 'plan');
   if (!M.rooms.length) return out;
 
   const nx = clamp(Math.round((B[2] - B[0]) / (7 * D)), 8, 260), ny = clamp(Math.round((B[3] - B[1]) / (7 * D)), 8, 260);
@@ -647,7 +663,8 @@ function placeWidgets(M, mobile) {
   // what did not fit goes into a column next to the plan (desktop) or a row under it (phone), drawn at a readable size;
   // the layer bar next to the plan (desktop) or back at the bottom of the screen (phone)
   const left = tiles.filter((k) => !out[k]);
-  if (left.length || (!mobile && !out.card)) out.side = { tiles: left, card: !mobile && !out.card };
+  const sideCard = needCard && !mobile && !out.card;
+  if (left.length || sideCard) out.side = { tiles: left, card: sideCard };
   if (needBar && !out.bar && !mobile) {
     if (M.wopt.barH) { const cx = (B[0] + B[2]) / 2; out.bar = [cx - BAR.w / 2, B[3], cx + BAR.w / 2, B[3] + BAR.h]; }
     else { const cy = B[1] + (B[3] - B[1]) * 0.36; out.bar = [B[0] - BAR.w, cy - BAR.h / 2, B[0], cy + BAR.h / 2]; }

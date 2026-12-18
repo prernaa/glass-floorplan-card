@@ -152,6 +152,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
 .rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; }
+.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1.2em; --mdc-icon-size: 1.2em; color: inherit; }
+.room.ico .rl b .rli { margin: 0; }
+.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { font-size: 1.7em; --mdc-icon-size: 1.7em; }
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
