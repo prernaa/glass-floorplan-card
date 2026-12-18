@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.4.0';
+const VERSION = '0.5.0-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -128,7 +128,7 @@ const STR = {
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
     modes: 'Mode', mode: 'Mode', allOff: 'All off', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
     outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week',
-    humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door',
+    humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door', floors: 'Floors',
     close_: 'Close', hourly: 'Hourly', days8: '8 days', compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
     loadingForecast: 'Loading forecast …',
@@ -191,7 +191,7 @@ const STR = {
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
     modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
     outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche',
-    humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür',
+    humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür', floors: 'Etagen',
     hourly: 'Stündlich', days8: '8 Tage', compass: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `gefühlt ${n}°`, lowHigh: (l, h) => `Tief ${l}°  ·  Hoch ${h}°`, humidity: 'Luftfeuchte', wind: 'Wind', sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang',
     loadingForecast: 'Vorhersage wird geladen …',
@@ -614,6 +614,66 @@ const rectArea = (r) => (r[2] - r[0]) * (r[3] - r[1]);
 const inRect = (r, [x, y], m = 0) => x >= r[0] - m && x <= r[2] + m && y >= r[1] - m && y <= r[3] + m;
 const rectDist = (r, [x, y]) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
 const center = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
+/* ---------------------------------------------------------------- Rooms made of several rectangles (L shapes …)
+ * A room is `rect`, plus `parts` – more rectangles that belong to it. The outline of all of them: the covered cells
+ * of a grid through their edges, the border traced clockwise (screen coordinates, the room on the right). */
+const inShape = (r, pt, m = 0) => r.parts.some((q) => inRect(q, pt, m));
+const shapeDist = (r, pt) => Math.min(...r.parts.map((q) => rectDist(q, pt)));
+function shapeOutline(rects) {
+  const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);
+  const ys = [...new Set(rects.flatMap((r) => [r[1], r[3]]))].sort((a, b) => a - b);
+  const cov = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1
+    && rects.some((r) => r[0] <= xs[i] && r[2] >= xs[i + 1] && r[1] <= ys[j] && r[3] >= ys[j + 1]);
+  const next = new Map(), key = (p) => `${p[0]},${p[1]}`;
+  const add = (a, b) => { const k = key(a); if (!next.has(k)) next.set(k, []); next.get(k).push([a, b]); };
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+    if (!cov(i, j)) continue;
+    const x0 = xs[i], x1 = xs[i + 1], y0 = ys[j], y1 = ys[j + 1];
+    if (!cov(i, j - 1)) add([x0, y0], [x1, y0]);
+    if (!cov(i + 1, j)) add([x1, y0], [x1, y1]);
+    if (!cov(i, j + 1)) add([x1, y1], [x0, y1]);
+    if (!cov(i - 1, j)) add([x0, y1], [x0, y0]);
+  }
+  // follow the edges into loops, keep the longest (a hole in the middle is not drawn)
+  let best = [];
+  for (;;) {
+    const startK = [...next.keys()].find((k) => next.get(k).length);
+    if (!startK) break;
+    const loop = [];
+    let e = next.get(startK).shift();
+    for (let n = 0; e && n < 4000; n++) {
+      loop.push(e[0]);
+      const l = next.get(key(e[1]));
+      e = l?.length ? l.shift() : null;
+    }
+    if (loop.length > best.length) best = loop;
+  }
+  // only the corners
+  return best.filter((p, i) => {
+    const a = best[(i - 1 + best.length) % best.length], b = best[(i + 1) % best.length];
+    return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]));
+  });
+}
+/* the outline moved inwards by d (the half wall gap), its corners rounded with radius rad */
+function shapePath(rects, d, rad) {
+  const P = shapeOutline(rects), n = P.length;
+  if (n < 4) return [];
+  const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const Q = P.map((p, i) => {
+    const a = dir(P[(i - 1 + n) % n], p), b = dir(p, P[(i + 1) % n]);
+    // the room lies right of every edge: its inward normal is (-dy, dx)
+    return [p[0] + (-a[1] + -b[1]) * d, p[1] + (a[0] + b[0]) * d];
+  });
+  const out = [];
+  Q.forEach((v, i) => {
+    const p = Q[(i - 1 + n) % n], q = Q[(i + 1) % n];
+    const r = Math.min(rad, Math.hypot(v[0] - p[0], v[1] - p[1]) / 2, Math.hypot(q[0] - v[0], q[1] - v[1]) / 2);
+    const a = dir(p, v), b = dir(v, q), s = [v[0] - a[0] * r, v[1] - a[1] * r], e = [v[0] + b[0] * r, v[1] + b[1] * r];
+    for (const t of [0, 0.2, 0.4, 0.6, 0.8, 1]) out.push([(1 - t) ** 2 * s[0] + 2 * (1 - t) * t * v[0] + t * t * e[0], (1 - t) ** 2 * s[1] + 2 * (1 - t) * t * v[1] + t * t * e[1]]);
+  });
+  return out;
+}
+
 function bboxOf(rects) {
   if (!rects.length) return null;
   return rects.reduce((b, r) => [Math.min(b[0], r[0]), Math.min(b[1], r[1]), Math.max(b[2], r[2]), Math.max(b[3], r[3])], [Infinity, Infinity, -Infinity, -Infinity]);
@@ -629,7 +689,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -637,6 +697,38 @@ function rotateModel(M, dir) {
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   M.rot = dir;
+}
+
+/* ---------------------------------------------------------------- Floors
+ * `floors:` holds one plan per level of the home. Each floor carries its own drawing (rooms, windows, doors, front door,
+ * devices, template picture) and may also carry its own tile positions, phone settings, door opener or vacuum; whatever
+ * a floor does not set comes from the top of the configuration (layers, tiles, weather … are shared by all floors).
+ * `floor_id` links a floor to a Home Assistant floor (the editor then offers only that floor's areas). */
+const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'underlay'];
+const FLOOR_OWN_KEYS = [...FLOOR_PLAN_KEYS, 'scale', 'widgets', 'mobile', 'door', 'vacuum'];
+const FLOOR_META = ['id', 'name', 'icon', 'floor_id'];
+/* a front door opener or vacuum set for the whole card belongs to the first floor only */
+const FLOOR_FIRST_ONLY = ['door', 'vacuum'];
+function floorList(cfg) {
+  const ids = new Set();
+  return (Array.isArray(cfg?.floors) ? cfg.floors : []).filter((f) => f && typeof f === 'object').map((f, i) => {
+    let id = String(f.id || slug(f.name) || `floor_${i + 1}`);
+    while (ids.has(id)) id += '_';
+    ids.add(id);
+    return { ...f, id, name: f.name || `${i + 1}` };
+  });
+}
+/* the configuration as one floor sees it – a card without floors is returned as it is */
+function configForFloor(cfg, id) {
+  const fl = floorList(cfg);
+  if (!fl.length) return cfg;
+  const f = fl.find((x) => x.id === id) || fl[0];
+  const out = { ...cfg };
+  delete out.floors;
+  for (const k of FLOOR_PLAN_KEYS) delete out[k];
+  if (f !== fl[0]) for (const k of FLOOR_FIRST_ONLY) delete out[k];
+  for (const [k, v] of Object.entries(f)) if (!FLOOR_META.includes(k)) out[k] = v;
+  return out;
 }
 
 function buildModel(cfg, hass, { mobile = false } = {}) {
@@ -650,8 +742,9 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     let id = String(r.id || slug(r.name) || `room_${i + 1}`);
     while (ids.has(id)) id += '_';
     ids.add(id);
+    const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
     rooms.push({
-      id, name: r.name ?? id, area: r.area || null, r: rect, lb: r.label === 'bottom', m2: +r.m2 || null,
+      id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts, lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -691,16 +784,16 @@ function finishModel(M, hass, mobile) {
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
   for (const r of M.rooms) {
-    r.m2 = r.m2 || (rectArea(r.r) * M.scale * M.scale) / 1e4;
+    r.m2 = r.m2 || (r.parts.reduce((s, q) => s + rectArea(q), 0) * M.scale * M.scale) / 1e4;
   }
   // devices → room (explicit, else the room under the marker, else the nearest one)
   const byId = Object.fromEntries(M.rooms.map((r) => [r.id, r]));
   const roomFor = (pt, explicit) => {
     if (explicit && byId[explicit]) return explicit;
     if (!pt || !M.rooms.length) return null;
-    const hits = M.rooms.filter((r) => inRect(r.r, pt));
+    const hits = M.rooms.filter((r) => inShape(r, pt));
     if (hits.length) return hits.sort((a, b) => rectArea(a.r) - rectArea(b.r))[0].id;
-    return M.rooms.slice().sort((a, b) => rectDist(a.r, pt) - rectDist(b.r, pt))[0].id;
+    return M.rooms.slice().sort((a, b) => shapeDist(a, pt) - shapeDist(b, pt))[0].id;
   };
   M.roomAt = (pt) => roomFor(pt);
   for (const e of M.ents) {
@@ -1182,6 +1275,17 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room::after { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); transition: box-shadow .5s ease; }
 .room .ri { position: absolute; inset: calc(var(--gap) / -2); pointer-events: none; }
+/* a room of several rectangles (L shape …): cut to its outline, which is drawn instead of the tile's edge */
+.room.shape { border-radius: 0; box-shadow: none !important; }
+.room.shape::after { box-shadow: none !important; }
+.room.shape .rol { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; overflow: visible; }
+.room.shape .rol path { fill: none; stroke: rgba(255, 255, 255, .13); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: stroke .5s ease; }
+.room.shape:hover .rol path { stroke: rgba(255, 255, 255, .3); }
+.room.shape.lit .rol path { stroke: rgba(var(--lc), .6); }
+.room.shape.lit:hover .rol path { stroke: rgba(var(--lc), .85); }
+.room.shape.sel .rol path, .room.shape.cur .rol path { stroke: rgba(80, 160, 255, .95); stroke-width: 3; }
+.room.shape .rl { left: calc(16 * var(--u) + var(--lx)); right: calc(8 * var(--u) + var(--lr)); top: calc(13 * var(--u) + var(--ly)); }
+.room.shape.lb .rl { top: auto; bottom: calc(14 * var(--u) + var(--lb)); }
 .room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 .room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
@@ -1323,6 +1427,22 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .tabs.h { flex-direction: row; }
 .tabs.h .knob { top: max(4px, calc(6 * var(--u))); bottom: max(4px, calc(6 * var(--u))); left: 0; right: auto; height: auto; width: 0;
   transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
+
+/* Floors: a glass segmented switch above the plan, the chosen floor white */
+.fls { position: absolute; z-index: 9; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; padding: 4px; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none;
+  border-radius: 999px; background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
+.fls::-webkit-scrollbar { display: none; }
+.fls button { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 15px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 600; color: rgba(235, 235, 245, .8); white-space: nowrap; transition: color .3s ease, background .3s ease, transform .3s var(--snap); }
+.fls button .ic, .fls button ha-icon { font-size: 17px; --mdc-icon-size: 17px; }
+.fls button:not(.act):hover { background: rgba(255, 255, 255, .07); }
+.fls button:active { transform: scale(.95); }
+.fls button.act { color: #0c0c0e; background: linear-gradient(180deg, #fff, #ececf0); box-shadow: 0 2px 10px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(0, 0, 0, .06); }
+.fls button.act .ic { --ip: currentColor; }
+.fls button.act ha-icon { color: #0c0c0e; }
+.m .fls { top: 6px; }
 
 /* Layer card in the gap */
 .gcard { position: absolute; z-index: 7; display: flex; flex-direction: column; border-radius: calc(26 * var(--u)); overflow: hidden;
@@ -1832,8 +1952,7 @@ const PRESS_DOMAINS = ['button', 'input_button', 'scene', 'script'];
 /* Which wall of which room a window / door segment sits on */
 function wallOf(M, s) {
   const tol = 6 * M.D;
-  for (const r of M.rooms) {
-    const q = r.r;
+  for (const r of M.rooms) for (const q of r.parts) {
     if (segH(s)) {
       const mx = (s[0] + s[2]) / 2;
       if (mx < q[0] || mx > q[2]) continue;
@@ -1944,12 +2063,13 @@ class GlassFloorplanCard extends HTMLElement {
     let s = {};
     try { s = JSON.parse(localStorage.getItem(this._storeKey()) || '{}'); } catch (e) { /* private mode */ }
     this._tab = this._tab || s.tab || null;
+    this._floor = this._floor || s.floor || null;
     this._mode = this._mode || s.mode || null;
     this._fan = this._fan || s.fan || null;
     this._water = this._water || s.water || null;
   }
   _save() {
-    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
+    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, floor: this._floor, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
   }
 
   /* the preview in Home Assistant's card dialog / card picker (HA also sets .preview on every card in edit mode –
@@ -1998,7 +2118,10 @@ class GlassFloorplanCard extends HTMLElement {
     this._useLang();
     const W = this._ev?.w || this.getBoundingClientRect().width || this.parentElement?.getBoundingClientRect().width || window.innerWidth;
     this._m = this._wantMobile(W);
-    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
+    // several floors: the plan of the chosen one (the viewer's choice is kept in this browser)
+    const fl = this._floors = floorList(this._config);
+    if (fl.length && !fl.some((f) => f.id === this._floor)) this._floor = fl[0].id;
+    const M = this._M = buildModel(configForFloor(this._config, this._floor), this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
@@ -2041,8 +2164,9 @@ class GlassFloorplanCard extends HTMLElement {
         const cy = (w[1] + w[3]) / 2, d = Math.min(230 * D, (q[2] - q[0]) * 0.75);
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
       }).join('');
-      return `<div class="room${r.lb ? ' lb' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const sh = this._shapeOf(r);
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -2072,6 +2196,9 @@ class GlassFloorplanCard extends HTMLElement {
     const Wd = M.widgets, dock = this._m && !Wd.bar, barH = dock || M.wopt.barH, cmp = { normal: '', small: ' cmp', mini: ' cmp xs' }[M.wopt.size];
     const bar = Wd.bar || this._m ? `<div class="tabs${barH ? ' h' : ''}${dock ? ' dock' : ''}" role="tablist" aria-orientation="${barH ? 'horizontal' : 'vertical'}" style="${Wd.bar ? G.at(center(Wd.bar)) : ''}"><i class="knob"></i>
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
+    // floor switcher above the plan (not in the editor, which has its own)
+    const flBar = fl.length > 1 && !this._ev ? `<div class="fls" role="tablist" aria-label="${esc(t('floors'))}">${fl.map((f) => `<button data-floor="${esc(f.id)}" role="tab" aria-selected="${f.id === this._floor}" class="${f.id === this._floor ? 'act' : ''}">${f.icon ? this._iconHtml(f.icon) : ''}<span>${esc(f.name)}</span></button>`).join('')}</div>` : '';
+    this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
@@ -2095,6 +2222,7 @@ class GlassFloorplanCard extends HTMLElement {
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
+  ${flBar}
   <div class="pop-wrap"><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
   <div class="menu" role="menu"></div>
   <div class="toast" role="status"></div>
@@ -2122,6 +2250,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._watch = this._watchList();
     this._opSig = this._openSig();
 
+    this.shadowRoot.querySelectorAll('.fls button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.floor)));
     this._buildSide();
     this._wire();
     if (this._m) this._mobileInit();
@@ -2130,6 +2259,29 @@ class GlassFloorplanCard extends HTMLElement {
     this._layout();
     this._applyTab(false);
     requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
+  }
+
+  /* a room of several rectangles: cut to its outline (inside the glass tile of its bounding box), the outline drawn,
+   * the name in the corner of its first rectangle */
+  _shapeOf(r) {
+    if (r.parts.length < 2) return null;
+    const D = this._M.D, g = 6.5 * D, B = r.r, T = [B[0] + g, B[1] + g, B[2] - g, B[3] - g], w = T[2] - T[0], h = T[3] - T[1];
+    const pts = shapePath(r.parts, g, 15 * D);
+    if (!pts.length || w <= 0 || h <= 0) return null;
+    const pct = (v, o, l) => (((v - o) / l) * 100).toFixed(2);
+    const clip = pts.map(([x, y]) => `${pct(x, T[0], w)}% ${pct(y, T[1], h)}%`).join(',');
+    const d = `M${pts.map(([x, y]) => `${(x - T[0]).toFixed(1)} ${(y - T[1]).toFixed(1)}`).join('L')}Z`;
+    const m = r.main, BW = B[2] - B[0], BH = B[3] - B[1];
+    const style = `;clip-path:polygon(${clip});--lx:${pct(m[0], B[0], BW)}%;--ly:${pct(m[1], B[1], BH)}%;--lr:${pct(B[2], m[2], BW)}%;--lb:${pct(B[3], m[3], BH)}%`;
+    return { style, svg: `<svg class="rol" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>` };
+  }
+
+  /* another floor: the whole plan is built again for it */
+  _setFloor(id) {
+    if (!id || id === this._floor || !this._floors?.some((f) => f.id === id)) return;
+    this._floor = id;
+    this._save();
+    this._rebuild();
   }
 
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
@@ -2216,19 +2368,20 @@ class GlassFloorplanCard extends HTMLElement {
     const padX = clamp(Math.round(W * 0.02), 12, 34);
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 320) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
+    const fh = this._flH || 0;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
       padY = clamp(Math.round(avail * 0.018), 8, 22);
-      pu = Math.min(pu, (avail - 2 * padY) / S.h);
+      pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(sh + 2 * padY);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
+    const H = avail || Math.round(sh + 2 * padY + fh);
+    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -5140,7 +5293,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4;
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
@@ -7380,6 +7533,12 @@ dialog.ed[open] { display: block; }
 .eview { padding: 2px; border-radius: 11px; }
 .eview button { height: 30px; padding: 0 11px; font-size: 13px; }
 .eview button .ic { font-size: 16px; }
+.efl { padding: 2px; border-radius: 11px; max-width: 34vw; overflow-x: auto; scrollbar-width: none; }
+.efl:empty { display: none; }
+.eseg.efl button { flex: none; height: 30px; padding: 0 11px; font-size: 13px; }
+.eseg.efl button .ic { font-size: 16px; }
+.eseg.efl button.fladd { padding: 0 9px; color: var(--t3); }
+.eseg.efl button.fladd:hover { color: var(--t1); }
 
 /* canvas: the live card on a screen of the real size, invisible handles on top */
 .ecv { position: relative; z-index: 1; overflow: hidden; touch-action: none; cursor: default; background: radial-gradient(90% 80% at 50% 0%, rgba(40, 46, 70, .35), rgba(10, 11, 16, 0) 70%), #050608; }
@@ -7396,6 +7555,7 @@ dialog.ed[open] { display: block; }
 .world { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .world > * { pointer-events: auto; }
 .eroom { position: absolute; border-radius: 12px; transition: box-shadow .15s, background .15s; }
+.eroom.part.psel { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .7); background: rgba(var(--blue), .06); }
 .tool-rooms .eroom:hover, .tool-sketch .eroom:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .04); }
 .ul-on .eroom { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
 .eroom.hot { box-shadow: inset 0 0 0 2px rgba(var(--blue), .95), 0 0 0 5px rgba(var(--blue), .2) !important; background: rgba(var(--blue), .1); }
@@ -7736,10 +7896,12 @@ class GfcEditor extends HTMLElement {
     this._onSave = onSave;
     this._onClose = onClose;
     this._vp = viewport || null;
-    this._c = normEditorConfig(deep(config) || {});
-    this._orig = JSON.stringify(this._c);
-    this._origId = planId(cleanConfig(this._c));
-    this._ulOrig = this._c.underlay?.browser_image || null;
+    this._fl = null;
+    this._c = normEditorConfig(this._initFloors(deep(config) || {}));
+    const full = this._fullConfig();
+    this._orig = JSON.stringify(full);
+    this._origId = planId(full);
+    this._ulOrig = ulKeys(full);
     this._ulMem = new Map();
     this._ulNew = new Set();
     // pictures of version 0.1.0 were shared by all cards (and showed up under plans nobody had traced from them)
@@ -7789,7 +7951,7 @@ class GfcEditor extends HTMLElement {
   _close(save) {
     // "Done" right after linking the areas: their devices come along anyway
     if (save) this._autoDevices(true);
-    const out = save ? cleanConfig(this._c) : null;
+    const out = save ? this._fullConfig() : null;
     if (save) this._onSave?.(out);
     // next time the editor opens as it was left – unless the changes were thrown away
     if (save || !this._dirty()) this._remember(save ? planId(out) : this._origId);
@@ -7801,7 +7963,7 @@ class GfcEditor extends HTMLElement {
     this.remove();
   }
 
-  _dirty() { return JSON.stringify(this._c) !== this._orig; }
+  _dirty() { return JSON.stringify(this._fullConfig()) !== this._orig; }
 
   /* what the editor looked like when it was closed, stored under the plan it closed with (a plan changed somewhere
    * else, e.g. in YAML, simply starts fresh); the last few plans are kept */
@@ -7856,6 +8018,7 @@ class GfcEditor extends HTMLElement {
     <button class="ebtn icon xcancel" title="${esc(t('ed_cancel'))}">${icon('close')}</button>
     <h1>${esc(t('ed_title'))}<small></small></h1>
     <div class="eseg eview">${['laptop', 'phone'].map((m) => `<button data-m="${m}">${icon(m)}<span>${esc(t(`ed_prev_${m}`))}</span></button>`).join('')}</div>
+    <div class="eseg efl" role="tablist" aria-label="${esc(t('ed_floors'))}"></div>
     <i class="esep"></i>
     <button class="ebtn icon undo" title="${esc(t('ed_undo'))}">${icon('undo')}</button>
     <button class="ebtn icon redo" title="${esc(t('ed_redo'))}">${icon('redo')}</button>
@@ -7928,6 +8091,7 @@ class GfcEditor extends HTMLElement {
       if (this._card && h && this._card.hass !== h) this._card.hass = h;
       if (raw) this._ins?.querySelectorAll('ha-selector, ha-yaml-editor').forEach((el) => { if (el.hass !== raw) el.hass = raw; });
     }, 500);
+    this._renderFloorBar();
     this._syncTop();
   }
 
@@ -8309,6 +8473,8 @@ class GfcEditor extends HTMLElement {
       const on = this._dropRoom === i;
       const noArea = !r.area && hasAreas && tool === 'rooms';
       html += `<div class="eroom${on ? ' hot' : ''}${noArea ? ' na' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([r.rect[0] + 6.5, r.rect[1] + 6.5, r.rect[2] - 6.5, r.rect[3] - 6.5])}">${noArea ? `<em>${esc(t('ed_noAreaYet'))}</em>` : ''}</div>`;
+      // the other rectangles of an L-shaped room: they move it as well
+      for (const q of r.parts || []) html += `<div class="eroom part${on ? ' hot' : ''}${this._s?.t === 'room' && this._s.i === i ? ' psel' : ''}${this._merge === i ? ' psel' : ''}" data-k="room" data-i="${i}" style="${this._boxPx([q[0] + 6.5, q[1] + 6.5, q[2] - 6.5, q[3] - 6.5])}"></div>`;
     });
     // a floor plan waiting to be imported: dashed outlines
     for (const r of this._pending?.rooms || []) html += `<div class="eroom ghost" style="${this._boxPx(r.rect)}"><div class="en"><b>${esc(r.name)}</b></div></div>`;
@@ -8453,6 +8619,7 @@ class GfcEditor extends HTMLElement {
     if (s.t === 'wid') return this._widRect(s.k);
     if (s.t === 'tile') return this._tileById(s.id);
     if (s.t === 'ul') return c.underlay?.rect ? c.underlay : null;
+    if (s.t === 'floor') return this._floorEntry();
     return null;
   }
 
@@ -8469,14 +8636,13 @@ class GfcEditor extends HTMLElement {
   _wallAt(p) {
     const tol = 16 / this._z();
     let best = null;
-    this._c.rooms.forEach((r) => {
-      const [a, b, c, d] = r.rect;
+    this._c.rooms.forEach((r) => [r.rect, ...(r.parts || [])].forEach(([a, b, c, d]) => {
       const edges = [[a, b, c, b], [a, d, c, d], [a, b, a, d], [c, b, c, d]];
       for (const s of edges) {
         const dist = segDist(s, p);
         if (dist < tol && (!best || dist < best.d)) best = { s, d: dist };
       }
-    });
+    }));
     return best?.s || null;
   }
   _openingOn(wall, p, len) {
@@ -8535,9 +8701,9 @@ class GfcEditor extends HTMLElement {
       const i = +el.dataset.i;
       // quietly while it is dragged around, a tap shows its settings
       this._select({ t: 'room', i, quiet: this._sameSel({ t: 'room', i }) ? !!this._s.quiet : true }, 'rooms');
-      const R = this._c.rooms[i].rect;
+      const R = this._c.rooms[i].rect, PR = [R, ...(this._c.rooms[i].parts || [])], inR = (p) => PR.some((q) => inRect(q, p));
       // everything inside the room moves along with it
-      const ents = this._c.entities.map((x, j) => (x.at && inRect(R, x.at) ? j : -1)).filter((j) => j >= 0);
+      const ents = this._c.entities.map((x, j) => (x.at && inR(x.at) ? j : -1)).filter((j) => j >= 0);
       const onWall = (s) => { const q = normSeg(s); return q && ((segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1)); };
       const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
@@ -8586,6 +8752,12 @@ class GfcEditor extends HTMLElement {
 
   _sameSel(s) { const o = this._s; return !!o && o.t === s.t && o.i === s.i && o.r === s.r && o.k === s.k; }
   _select(s, tool) {
+    // merging: the room tapped next becomes part of the chosen one
+    if (this._merge != null) {
+      const a = this._merge;
+      this._merge = null;
+      if (s?.t === 'room' && s.i !== a) { this._mergeRooms(a, s.i); return; }
+    }
     const changedTool = tool && this._tool !== tool;
     if (changedTool) this._tool = tool;
     const same = !this._tilePick && (JSON.stringify(s) === JSON.stringify(this._s) || (s?.t === 'room' && this._s?.t === 'room' && s.i === this._s.i));
@@ -8653,6 +8825,7 @@ class GfcEditor extends HTMLElement {
       const ddx = nx - o[0], ddy = ny - o[1];
       const room = c.rooms[d.i];
       room.rect = [nx, ny, nx + w, ny + h];
+      room.parts = (d.orig.parts || []).map((q) => [q[0] + ddx, q[1] + ddy, q[2] + ddx, q[3] + ddy]);
       room.furniture = (d.orig.furniture || []).map((f) => shiftFurn(f, ddx, ddy));
       for (const [j, at] of d.ents) c.entities[j].at = [r0(at[0] + ddx), r0(at[1] + ddy)];
       for (const [x, at] of d.hints) x.at = [r0(at[0] + ddx), r0(at[1] + ddy)];
@@ -8789,7 +8962,7 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'room') {
         for (const x of this._hints) if (inRect(o.rect, x.at)) x.at = [x.at[0] + dx, x.at[1] + dy];
-        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
+        o.rect = [o.rect[0] + dx, o.rect[1] + dy, o.rect[2] + dx, o.rect[3] + dy]; o.parts = (o.parts || []).map((q) => [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]); o.furniture = (o.furniture || []).map((f) => shiftFurn(f, dx, dy));
       }
       else if (s.t === 'furn') setFurnRect(o, normFurn(o).r.map((v, i) => v + (i % 2 ? dy : dx)));
       else if (s.t === 'open') this._setOpening(s, shiftSeg(normSeg(o), dx, dy));
@@ -8871,8 +9044,8 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       if (s.t === 'furn') { const f = deep(o); setFurnRect(f, normFurn(f).r.map((v) => v + 20)); c.rooms[s.r].furniture.push(f); this._s = { t: 'furn', r: s.r, i: c.rooms[s.r].furniture.length - 1 }; }
       else if (s.t === 'room') {
-        const R = o.rect, w = R[2] - R[0];
-        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[2], R[1], R[2] + w, R[3]], furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
+        const B = bboxOf([o.rect, ...(o.parts || [])]), R = o.rect, w = B[2] - B[0];
+        c.rooms.push({ ...deep(o), id: this._uniqueRoomId(o.id || 'room'), name: `${o.name} 2`, rect: [R[0] + w, R[1], R[2] + w, R[3]], parts: (o.parts || []).map((q) => [q[0] + w, q[1], q[2] + w, q[3]]), furniture: (o.furniture || []).map((f) => shiftFurn(f, w, 0)) });
         this._s = { t: 'room', i: c.rooms.length - 1 };
       }
     });
@@ -9200,10 +9373,10 @@ class GfcEditor extends HTMLElement {
   }
   /* on closing: the picture of the plan that stays is kept, pictures no plan names any more are removed */
   _tidyUnderlays(cfg, saved) {
-    const key = cfg?.underlay?.browser_image || null;
-    if (key && this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
-    for (const k of this._ulNew) if (k !== key) lsDel(UL_STORE + k);
-    if (saved && this._ulOrig && this._ulOrig !== key) lsDel(UL_STORE + this._ulOrig);
+    const keys = ulKeys(cfg);
+    for (const key of keys) if (this._ulMem.has(key) && !lsGet(UL_STORE + key)) lsSet(UL_STORE + key, this._ulMem.get(key));
+    for (const k of this._ulNew) if (!keys.includes(k)) lsDel(UL_STORE + k);
+    if (saved) for (const k of this._ulOrig) if (!keys.includes(k)) lsDel(UL_STORE + k);
   }
   _readImage(file) {
     if (!file || !file.type.startsWith('image/')) return;
@@ -9262,8 +9435,11 @@ class GfcEditor extends HTMLElement {
 }
 
 /* ---------------------------------------------------------------- helpers shared by editor and auto setup */
+/* the template pictures a configuration names (one per floor) */
+const ulKeys = (c) => [c?.underlay, ...(Array.isArray(c?.floors) ? c.floors : []).map((f) => f?.underlay)].map((u) => u?.browser_image).filter(Boolean);
 function normEditorConfig(c) {
-  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => ({ ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: normRect(r.rect).map(r0), furniture: Array.isArray(r.furniture) ? r.furniture : [] }));
+  c.rooms = (Array.isArray(c.rooms) ? c.rooms : []).filter((r) => normRect(r?.rect)).map((r, i) => ({ ...r, id: r.id || slug(r.name) || `room_${i + 1}`, rect: normRect(r.rect).map(r0), furniture: Array.isArray(r.furniture) ? r.furniture : [],
+    parts: (Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean).map((q) => q.map(r0)) }));
   c.windows = (c.windows || []).map(normSeg).filter(Boolean);
   c.doors = (c.doors || []).map(normSeg).filter(Boolean);
   if (c.entrance) c.entrance = normSeg(c.entrance);
@@ -9284,7 +9460,7 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
   if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
@@ -9411,7 +9587,7 @@ Object.assign(GfcEditor.prototype, {
   _panel() {
     if (!this._ins) return;
     const I = this._ins, s = this._s;
-    const map = { room: '_pRoom', furn: '_pFurn', open: '_pOpen', ent: '_pEnt', door: '_pDoor', dock: '_pDock', wid: '_pWid', tile: '_pTile' };
+    const map = { floor: '_pFloor', room: '_pRoom', furn: '_pFurn', open: '_pOpen', ent: '_pEnt', door: '_pDoor', dock: '_pDock', wid: '_pWid', tile: '_pTile' };
     // choosing the values / buttons of a tile, one button of a tile (opened from its settings)
     const tileP = this._tool === 'tiles' && this._tilePick ? this._tileById(this._tilePick) : null;
     const tb = !tileP && this._tool === 'tiles' && this._tb ? this._tileById(this._tb.id) : null;
@@ -9535,7 +9711,7 @@ Object.assign(GfcEditor.prototype, {
     return [...(none ? [['', none]] : []), ...list.map((id) => [id, `${this._fname(id)} (${id})`])];
   },
   _fname(eid) { const h = this._hs() || {}; return h.states?.[eid]?.attributes?.friendly_name || h.entities?.[eid]?.name || eid; },
-  _areas() { const h = this._hs() || {}; return Object.values(h.areas || {}).sort((a, b) => String(a.name).localeCompare(String(b.name), LOCALE)); },
+  _areas() { const h = this._hs() || {}; return this._floorAreas(Object.values(h.areas || {})).sort((a, b) => String(a.name).localeCompare(String(b.name), LOCALE)); },
 
   /* ---------------------------------------------------------------- sketch / start */
   /* Nothing drawn yet: the ways to a floor plan, side by side (a picture to trace, a file from the Claude skill, the
@@ -9628,7 +9804,7 @@ Object.assign(GfcEditor.prototype, {
   /* rooms from the Home Assistant areas (their devices come in once the plan is arranged) */
   _fromAreas() {
     const h = this._hs() || {};
-    const auto = autoConfig(h, { lang: LANG });
+    const auto = autoConfig(h, { lang: LANG, only: this._fls ? new Set(this._areas().map((a) => a.area_id)) : null });
     if (!auto.rooms.length) { this._toast(t('ed_noAreas')); return; }
     const have = new Set(this._c.rooms.map((r) => r.area).filter(Boolean));
     const add = auto.rooms.filter((r) => !have.has(r.area));
@@ -9736,7 +9912,18 @@ Object.assign(GfcEditor.prototype, {
     const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
     const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
     I.append(this._fieldEl(t('ed_width'), wI, true), this._fieldEl(t('ed_depth'), hI, true));
-    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(((R[2] - R[0]) * (R[3] - R[1])) / 1e4, 1)))}</p>`));
+    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt([R, ...(r.parts || [])].reduce((m, q) => m + (q[2] - q[0]) * (q[3] - q[1]), 0) / 1e4, 1)))}</p>`));
+    // L shapes: more rectangles belong to this room
+    I.append(this._el(`<h3>${esc(t('ed_shape'))}</h3><p class="small" style="margin:-2px 0 10px">${esc(t(r.parts?.length ? 'ed_shapeHelp2' : 'ed_shapeHelp'))}</p>`));
+    const sh = mk('div', 'ebtns');
+    sh.style.marginTop = '0';
+    sh.append(this._btn(`${icon('plus')}<span>${esc(t(this._merge === i ? 'ed_mergeTap' : 'ed_merge'))}</span>`, this._merge === i ? 'blue' : '', () => {
+      this._merge = this._merge === i ? null : i;
+      if (this._merge != null) this._toast(t('ed_mergeTap'));
+      this._draw(); this._panel();
+    }));
+    if (r.parts?.length) sh.append(this._btn(`${icon('restart')}<span>${esc(t('ed_split'))}</span>`, '', () => this._splitRoom(i)));
+    I.append(sh);
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);
@@ -10481,7 +10668,7 @@ function autoContact(h, id) {
 
 /* A first floor plan from the Home Assistant areas: one room per area (with devices), packed edge to edge,
  * lights / thermostats / covers / media / temperature sensors placed inside. A starting point for the editor. */
-function autoConfig(hass, { lang } = {}) {
+function autoConfig(hass, { lang, only } = {}) {
   const h = hass || {};
   const areaOf = (id) => h.entities?.[id]?.area_id || h.devices?.[h.entities?.[id]?.device_id]?.area_id || null;
   const by = new Map();
@@ -10496,7 +10683,7 @@ function autoConfig(hass, { lang } = {}) {
   for (const [a, ids] of by) if (ids.some((x) => domainOf(x) === 'climate')) by.set(a, ids.filter((x) => domainOf(x) !== 'sensor'));
   // every area becomes a room – a floor plan also has rooms without smart devices
   for (const a of Object.keys(h.areas || {})) if (!by.has(a)) by.set(a, []);
-  const areas = [...by.keys()].sort((x, y) => String(h.areas[x].name).localeCompare(String(h.areas[y].name), lang || 'en')).slice(0, 20);
+  const areas = [...by.keys()].filter((a) => !only || only.has(a)).sort((x, y) => String(h.areas[x].name).localeCompare(String(h.areas[y].name), lang || 'en')).slice(0, 20);
   const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(areas.length))));
   // bigger rooms for areas with many devices (rows share one height)
   const size = (a) => (by.get(a).filter((x) => domainOf(x) !== 'vacuum').length > 6 ? 520 : 420);
@@ -10572,16 +10759,17 @@ class GfcCardEditor extends HTMLElement {
 
   _render() {
     if (!this._config) return;
-    const h = this._hass, c = this._config;
+    // several floors: the preview shows the first one
+    const h = this._hass, c = configForFloor(this._config);
     LANG = String(c.language && c.language !== 'auto' ? c.language : h?.locale?.language || h?.language || 'en').startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || LANG;
     const rooms = (c.rooms || []).filter((r) => normRect(r.rect));
-    const B = bboxOf(rooms.map((r) => normRect(r.rect)));
+    const B = bboxOf(rooms.flatMap((r) => [r.rect, ...(r.parts || [])].map(normRect).filter(Boolean)));
     let svg = '';
     if (B) {
       const pad = 20, vb = `${B[0] - pad} ${B[1] - pad} ${B[2] - B[0] + 2 * pad} ${B[3] - B[1] + 2 * pad}`;
       const g = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935 * 6.5;
-      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map((r) => { const q = normRect(r.rect); return `<rect x="${q[0] + g}" y="${q[1] + g}" width="${q[2] - q[0] - 2 * g}" height="${q[3] - q[1] - 2 * g}" rx="${g * 2}" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
+      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map((r) => { const q = normRect(r.rect); return `${[q, ...(r.parts || []).map(normRect).filter(Boolean)].map((p) => `<rect x="${p[0] + g}" y="${p[1] + g}" width="${p[2] - p[0] - 2 * g}" height="${p[3] - p[1] - 2 * g}" rx="${g * 2}" class="rm"/>`).join('')}${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
         ${(c.entities || []).filter((e) => Array.isArray(e.at)).map((e) => `<circle cx="${e.at[0]}" cy="${e.at[1]}" r="${g * 2.6}" class="mk ${domainOf(e.entity)}"/>`).join('')}</svg>`;
     }
     const nDev = (c.entities || []).filter((e) => e.at).length;
@@ -11811,6 +11999,275 @@ Object.assign(STR.de, {
   ed_btnActDefault: (x) => `Standard: Antippen ${x}, Halten öffnet die Geräteseite, Doppeltippen tut nichts.`,
   ed_btnActNone: 'Ohne Gerät tut der Button nur, was du für Antippen, Halten und Doppeltippen einstellst.',
   ed_deleteButton: 'Button entfernen', ed_moveUp: 'Nach vorn',
+});
+
+/* ================================================================== Floor plan editor: floors
+ * One plan per level of the home. The editor works on one floor at a time: this._c is that floor as the card sees it
+ * (configForFloor), this._fls the stored floors with their own keys. Switching floors puts the floor being edited back
+ * into its entry; saving builds the configuration with `floors:` again. A card with one floor has no `floors:` at all. */
+
+Object.assign(STR.en, {
+  ed_floors: 'Floors', ed_floor: 'Floor', ed_floorN: (n) => `Floor ${n}`, ed_addFloor: 'Add floor', ed_floorAdded: (n) => `${n} added – draw its rooms`,
+  ed_floorLead: 'Each floor has its own rooms, windows and devices. Layers and tiles are shared by all floors.',
+  ed_haFloor: 'Home Assistant floor', ed_noHaFloor: '— none —',
+  ed_haFloorHelp: 'Rooms from areas, the area list and new devices then only use the areas on this floor.',
+  ed_floorEarlier: 'Move left', ed_floorLater: 'Move right', ed_floorDelete: 'Delete floor',
+  ed_floorDelTitle: 'Delete this floor?', ed_floorDelText: 'Its rooms, windows and devices on the plan are removed. The other floors stay.',
+  ed_floorDeleted: 'Floor deleted', ed_floorEdit: 'Floor settings',
+});
+Object.assign(STR.de, {
+  ed_floors: 'Etagen', ed_floor: 'Etage', ed_floorN: (n) => `Etage ${n}`, ed_addFloor: 'Etage hinzufügen', ed_floorAdded: (n) => `${n} hinzugefügt – zeichne ihre Räume`,
+  ed_floorLead: 'Jede Etage hat eigene Räume, Fenster und Geräte. Ebenen und Kacheln gelten für alle Etagen.',
+  ed_haFloor: 'Etage in Home Assistant', ed_noHaFloor: '— keine —',
+  ed_haFloorHelp: 'Räume aus Bereichen, die Bereichsliste und neue Geräte nutzen dann nur die Bereiche dieser Etage.',
+  ed_floorEarlier: 'Nach links', ed_floorLater: 'Nach rechts', ed_floorDelete: 'Etage löschen',
+  ed_floorDelTitle: 'Diese Etage löschen?', ed_floorDelText: 'Ihre Räume, Fenster und Geräte im Plan werden entfernt. Die anderen Etagen bleiben.',
+  ed_floorDeleted: 'Etage gelöscht', ed_floorEdit: 'Etage einstellen',
+});
+
+const pickOwn = (c) => Object.fromEntries(FLOOR_OWN_KEYS.filter((k) => c?.[k] !== undefined).map((k) => [k, c[k]]));
+const floorMeta = (f) => Object.fromEntries(FLOOR_META.filter((k) => f?.[k] !== undefined && f[k] !== '' && f[k] !== null).map((k) => [k, f[k]]));
+/* the stored floors, each with every key of its own (a setting the top of the configuration gave all floors is copied
+ * into each, so that it can differ per floor from now on) */
+function splitFloors(cfg) {
+  const fl = floorList(cfg);
+  if (!fl.length) return null;
+  return fl.map((f, i) => {
+    const o = deep(f);
+    for (const k of FLOOR_OWN_KEYS) if (o[k] === undefined && !FLOOR_PLAN_KEYS.includes(k) && cfg[k] !== undefined && (i === 0 || !FLOOR_FIRST_ONLY.includes(k))) o[k] = deep(cfg[k]);
+    return o;
+  });
+}
+
+Object.assign(GfcEditor.prototype, {
+  /* on opening: the floors, and the configuration of the first one to edit */
+  _initFloors(cfg) {
+    this._fls = splitFloors(cfg);
+    if (!this._fls) { this._fl = null; return cfg; }
+    if (!this._fls.some((f) => f.id === this._fl)) this._fl = this._fls[0].id;
+    return this._floorView(cfg, this._fl);
+  },
+  _floorIdx() { return this._fls ? this._fls.findIndex((f) => f.id === this._fl) : -1; },
+  _floorEntry() { return this._fls?.[this._floorIdx()] || null; },
+  _floorView(shared, id) {
+    const f = this._fls.find((x) => x.id === id) || this._fls[0], out = { ...shared };
+    delete out.floors;
+    for (const k of FLOOR_OWN_KEYS) delete out[k];
+    return Object.assign(out, deep(pickOwn(f)));
+  },
+  /* what all floors share: the edited configuration without the keys of a floor */
+  _shared() {
+    const c = cleanConfig(this._c);
+    for (const k of FLOOR_OWN_KEYS) delete c[k];
+    delete c.floors;
+    return c;
+  },
+  /* the floor being edited back into its entry */
+  _stashFloor() {
+    const i = this._floorIdx();
+    if (i >= 0) this._fls[i] = { ...floorMeta(this._fls[i]), ...pickOwn(cleanConfig(this._c)) };
+  },
+  /* the whole configuration as it would be saved now */
+  _fullConfig() {
+    if (!this._fls) return cleanConfig(this._c);
+    const own = pickOwn(cleanConfig(this._c)), sh = this._shared();
+    const floors = this._fls.map((f) => (f.id === this._fl ? { ...floorMeta(f), ...deep(own) } : { ...floorMeta(f), ...pickOwn(f) }));
+    // floors right after the general keys, like rooms in a plan without floors
+    const out = {};
+    for (const k of ['type', 'language', 'title']) if (sh[k] !== undefined) out[k] = sh[k];
+    out.floors = floors;
+    for (const [k, v] of Object.entries(sh)) if (!(k in out)) out[k] = v;
+    return out;
+  },
+
+  /* Home Assistant floors, lowest level first */
+  _haFloors() {
+    const h = this._hs() || {};
+    if (h.floors && Object.keys(h.floors).length) return Object.values(h.floors).sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || String(a.name).localeCompare(String(b.name), LOCALE));
+    if (!this._haFloorsP && h.callWS) {
+      this._haFloorsP = h.callWS({ type: 'config/floor_registry/list' }).then((l) => { this._haFloorList = l || []; if (this._s?.t === 'floor') this._panel(); }).catch(() => { this._haFloorList = []; });
+    }
+    return (this._haFloorList || []).slice().sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
+  },
+  /* the floor the most linked rooms of this plan are on in Home Assistant */
+  _guessHaFloor() {
+    const h = this._hs() || {}, n = {};
+    for (const r of this._c.rooms) { const f = r.area && h.areas?.[r.area]?.floor_id; if (f) n[f] = (n[f] || 0) + 1; }
+    return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  },
+  /* areas the editor offers: with a linked Home Assistant floor only the areas on it */
+  _floorAreas(list) {
+    const fid = this._floorEntry()?.floor_id;
+    return fid ? list.filter((a) => a.floor_id === fid) : list;
+  },
+
+  /* ---------------------------------------------------------------- the floor switch in the top bar */
+  _renderFloorBar() {
+    const bar = this.$('.efl');
+    if (!bar) return;
+    const fl = this._fls || [];
+    bar.innerHTML = fl.map((f) => `<button data-fl="${esc(f.id)}" class="${f.id === this._fl ? 'act' : ''}" title="${esc(f.id === this._fl ? t('ed_floorEdit') : f.name)}"><span>${esc(f.name)}</span></button>`).join('')
+      + `<button class="fladd" title="${esc(t('ed_addFloor'))}">${icon('plus')}${fl.length ? '' : `<span>${esc(t('ed_addFloor'))}</span>`}</button>`;
+    bar.querySelectorAll('button[data-fl]').forEach((b) => b.addEventListener('click', () => this._switchFloor(b.dataset.fl)));
+    bar.querySelector('.fladd').addEventListener('click', () => this._addFloor());
+  },
+
+  /* a floor's plan into the editor, as on opening */
+  _loadFloor(cfg) {
+    this._c = normEditorConfig(cfg);
+    this._undo = []; this._redo = [];
+    this._s = null; this._pending = null; this._scaleCheck = null; this._pasting = false; this._measure = null;
+    this._editLayer = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
+    this._fix = null; this._viewTouched = false; this._liveKey = null;
+    this._loadUnderlay();
+    if (!this._c.rooms.length) this._tool = 'sketch';
+    else if (this._tool === 'sketch') this._tool = 'rooms';
+    if (!this._bare()) this._autoDevices();
+    this._renderFloorBar();
+    this._fit(true); this._draw(); this._panel();
+  },
+  _switchFloor(id) {
+    if (!this._fls) return;
+    if (id === this._fl) { this._s = { t: 'floor' }; this._draw(); this._panel(); return; }
+    this._stashFloor();
+    const sh = this._shared();
+    this._fl = id;
+    this._loadFloor(this._floorView(sh, id));
+  },
+  _addFloor() {
+    const used = new Set();
+    if (!this._fls) {
+      // the plan so far becomes the first floor (linked to the Home Assistant floor its rooms are on)
+      const fid = this._guessHaFloor(), ha = this._haFloors().find((f) => f.floor_id === fid);
+      this._fls = [{ id: slug(ha?.name) || 'floor_1', name: ha?.name || t('ed_floorN', 1), ...(fid ? { floor_id: fid } : {}) }];
+      this._fl = this._fls[0].id;
+    }
+    this._stashFloor();
+    for (const f of this._fls) { used.add(f.id); if (f.floor_id) used.add(`ha:${f.floor_id}`); }
+    // the next Home Assistant floor not on the card yet, else "Floor n"
+    const ha = this._haFloors().find((f) => !used.has(`ha:${f.floor_id}`));
+    const name = ha?.name || t('ed_floorN', this._fls.length + 1);
+    let id = slug(name) || `floor_${this._fls.length + 1}`;
+    while (used.has(id)) id += '_';
+    this._fls.push({ id, name, ...(ha ? { floor_id: ha.floor_id } : {}) });
+    const sh = this._shared();
+    this._fl = id;
+    this._loadFloor(this._floorView(sh, id));
+    this._toast(t('ed_floorAdded', name));
+  },
+  _moveFloor(d) {
+    const i = this._floorIdx(), j = i + d;
+    if (i < 0 || j < 0 || j >= this._fls.length) return;
+    this._stashFloor();
+    [this._fls[i], this._fls[j]] = [this._fls[j], this._fls[i]];
+    this._renderFloorBar(); this._panel();
+  },
+  _deleteFloor() {
+    this._confirm({ title: t('ed_floorDelTitle'), text: t('ed_floorDelText'), ok: t('ed_floorDelete'), danger: true }, () => {
+      const i = this._floorIdx(), sh = this._shared();
+      this._fls.splice(i, 1);
+      const next = this._fls[Math.max(0, i - 1)];
+      if (this._fls.length === 1) {
+        // one floor left: a plain plan again
+        const own = deep(pickOwn(next));
+        this._fls = null; this._fl = null;
+        this._loadFloor({ ...sh, ...own });
+      } else {
+        this._fl = next.id;
+        this._loadFloor(this._floorView(sh, next.id));
+      }
+      this._toast(t('ed_floorDeleted'));
+    });
+  },
+
+  /* ---------------------------------------------------------------- the floor's settings */
+  _pFloor(I) {
+    const f = this._floorEntry(), i = this._floorIdx();
+    I.append(this._el(`<h2>${esc(f.name)}</h2><p class="lead">${esc(t('ed_floorLead'))}</p>`));
+    const name = this._inp(f.name, (v) => { f.name = v.trim() || f.name; I.querySelector('h2').textContent = f.name; this._renderFloorBar(); });
+    I.append(this._fieldEl(t('ed_name'), name));
+    const hf = this._haFloors();
+    if (hf.length) {
+      const sel = mk('select', 'esel2');
+      sel.innerHTML = [['', t('ed_noHaFloor')], ...hf.map((x) => [x.floor_id, x.name])].map(([v, l]) => `<option value="${esc(v)}"${v === (f.floor_id || '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
+      sel.addEventListener('change', () => {
+        const old = hf.find((x) => x.floor_id === f.floor_id)?.name;
+        if (sel.value) {
+          f.floor_id = sel.value;
+          // named like its Home Assistant floor, unless it was called something else
+          const nn = hf.find((x) => x.floor_id === sel.value)?.name;
+          if (nn && (!f.name || f.name === old || /^(floor|etage) \d+$/i.test(f.name))) f.name = nn;
+        } else delete f.floor_id;
+        this._renderFloorBar(); this._panel();
+      });
+      I.append(this._fieldEl(t('ed_haFloor'), sel));
+      I.append(this._el(`<p class="small">${esc(t('ed_haFloorHelp'))}</p>`));
+    }
+    const row = mk('div', 'ebtns');
+    if (i > 0) row.append(this._btn(`${icon('chevL')}<span>${esc(t('ed_floorEarlier'))}</span>`, '', () => this._moveFloor(-1)));
+    if (i < this._fls.length - 1) row.append(this._btn(`<span>${esc(t('ed_floorLater'))}</span>${icon('chevR')}`, '', () => this._moveFloor(1)));
+    if (row.children.length) I.append(row);
+    const del = mk('div', 'ebtns');
+    del.append(this._delBtn(t('ed_floorDelete'), () => this._deleteFloor(), 'all'));
+    I.append(del);
+  },
+});
+
+/* ================================================================== Floor plan editor: L-shaped rooms
+ * A room can be made of several rectangles: draw them as rooms, then merge one into the other (its rectangle becomes
+ * one of the room's `parts`, its furniture comes along). Splitting turns the parts into rooms of their own again. */
+
+Object.assign(STR.en, {
+  ed_shape: 'Shape', ed_shapeHelp: 'For an L-shaped room: draw the second rectangle as a room next to it, then merge it in here.',
+  ed_shapeHelp2: 'This room is made of several rectangles. Split it to edit them one by one.',
+  ed_merge: 'Merge another room into this', ed_mergeTap: 'Now tap the room to merge in', ed_split: 'Split into rectangles',
+  ed_merged: (n) => `${n} merged in`, ed_mergeTouch: 'Only rooms that touch can be merged', ed_splitDone: (n) => `Split into ${n} rooms`,
+});
+Object.assign(STR.de, {
+  ed_shape: 'Form', ed_shapeHelp: 'Für einen L-förmigen Raum: zeichne das zweite Rechteck als Raum daneben und füge es hier hinzu.',
+  ed_shapeHelp2: 'Dieser Raum besteht aus mehreren Rechtecken. Teile ihn, um sie einzeln zu bearbeiten.',
+  ed_merge: 'Anderen Raum hinzufügen', ed_mergeTap: 'Tippe jetzt auf den Raum, der dazukommt', ed_split: 'In Rechtecke teilen',
+  ed_merged: (n) => `${n} hinzugefügt`, ed_mergeTouch: 'Nur Räume, die sich berühren, lassen sich verbinden', ed_splitDone: (n) => `In ${n} Räume geteilt`,
+});
+
+Object.assign(GfcEditor.prototype, {
+  _mergeRooms(a, b) {
+    const c = this._c, A = c.rooms[a], Bm = c.rooms[b];
+    if (!A || !Bm) return;
+    const pa = [A.rect, ...(A.parts || [])], pb = [Bm.rect, ...(Bm.parts || [])];
+    // rooms are stored edge to edge: they must share a piece of wall
+    const touch = (p, q) => {
+      const ox = Math.min(p[2], q[2]) - Math.max(p[0], q[0]), oy = Math.min(p[3], q[3]) - Math.max(p[1], q[1]);
+      return (ox >= 0 && oy > 0) || (oy >= 0 && ox > 0);
+    };
+    if (!pa.some((p) => pb.some((q) => touch(p, q)))) { this._toast(t('ed_mergeTouch')); this._draw(); this._panel(); return; }
+    const name = Bm.name;
+    this._change(() => {
+      A.parts = [...(A.parts || []), ...pb];
+      A.furniture = [...(A.furniture || []), ...(Bm.furniture || [])];
+      if (!A.area && Bm.area) A.area = Bm.area;
+      // passages between the two are inside the room now
+      const inner = (s) => { const q = normSeg(s), m = q && [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]; return m && pa.some((p) => inRect(p, m, 1)) && pb.some((p) => inRect(p, m, 1)); };
+      c.doors = (c.doors || []).filter((s) => !inner(s));
+      c.rooms.splice(b, 1);
+      this._s = { t: 'room', i: b < a ? a - 1 : a };
+    }, { keepSel: true });
+    this._toast(t('ed_merged', name));
+  },
+  _splitRoom(i) {
+    const c = this._c, r = c.rooms[i];
+    if (!r?.parts?.length) return;
+    const n = r.parts.length + 1;
+    this._change(() => {
+      r.parts.forEach((q, k) => {
+        const furn = (r.furniture || []).filter((f) => { const F = normFurn(f); return F && inRect(q, center(F.r)); });
+        r.furniture = (r.furniture || []).filter((f) => !furn.includes(f));
+        c.rooms.push({ id: this._uniqueRoomId(r.id || 'room'), name: `${r.name} ${k + 2}`, rect: q.slice(), furniture: furn, parts: [] });
+      });
+      r.parts = [];
+    }, { keepSel: true });
+    this._toast(t('ed_splitDone', n));
+  },
 });
 
 /* ================================================================== Registration */

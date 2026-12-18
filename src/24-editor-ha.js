@@ -20,7 +20,7 @@ function autoContact(h, id) {
 
 /* A first floor plan from the Home Assistant areas: one room per area (with devices), packed edge to edge,
  * lights / thermostats / covers / media / temperature sensors placed inside. A starting point for the editor. */
-function autoConfig(hass, { lang } = {}) {
+function autoConfig(hass, { lang, only } = {}) {
   const h = hass || {};
   const areaOf = (id) => h.entities?.[id]?.area_id || h.devices?.[h.entities?.[id]?.device_id]?.area_id || null;
   const by = new Map();
@@ -35,7 +35,7 @@ function autoConfig(hass, { lang } = {}) {
   for (const [a, ids] of by) if (ids.some((x) => domainOf(x) === 'climate')) by.set(a, ids.filter((x) => domainOf(x) !== 'sensor'));
   // every area becomes a room – a floor plan also has rooms without smart devices
   for (const a of Object.keys(h.areas || {})) if (!by.has(a)) by.set(a, []);
-  const areas = [...by.keys()].sort((x, y) => String(h.areas[x].name).localeCompare(String(h.areas[y].name), lang || 'en')).slice(0, 20);
+  const areas = [...by.keys()].filter((a) => !only || only.has(a)).sort((x, y) => String(h.areas[x].name).localeCompare(String(h.areas[y].name), lang || 'en')).slice(0, 20);
   const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(areas.length))));
   // bigger rooms for areas with many devices (rows share one height)
   const size = (a) => (by.get(a).filter((x) => domainOf(x) !== 'vacuum').length > 6 ? 520 : 420);
@@ -111,16 +111,17 @@ class GfcCardEditor extends HTMLElement {
 
   _render() {
     if (!this._config) return;
-    const h = this._hass, c = this._config;
+    // several floors: the preview shows the first one
+    const h = this._hass, c = configForFloor(this._config);
     LANG = String(c.language && c.language !== 'auto' ? c.language : h?.locale?.language || h?.language || 'en').startsWith('de') ? 'de' : 'en';
     LOCALE = h?.locale?.language || LANG;
     const rooms = (c.rooms || []).filter((r) => normRect(r.rect));
-    const B = bboxOf(rooms.map((r) => normRect(r.rect)));
+    const B = bboxOf(rooms.flatMap((r) => [r.rect, ...(r.parts || [])].map(normRect).filter(Boolean)));
     let svg = '';
     if (B) {
       const pad = 20, vb = `${B[0] - pad} ${B[1] - pad} ${B[2] - B[0] + 2 * pad} ${B[3] - B[1] + 2 * pad}`;
       const g = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935 * 6.5;
-      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map((r) => { const q = normRect(r.rect); return `<rect x="${q[0] + g}" y="${q[1] + g}" width="${q[2] - q[0] - 2 * g}" height="${q[3] - q[1] - 2 * g}" rx="${g * 2}" class="rm"/>${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
+      svg = `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${rooms.map((r) => { const q = normRect(r.rect); return `${[q, ...(r.parts || []).map(normRect).filter(Boolean)].map((p) => `<rect x="${p[0] + g}" y="${p[1] + g}" width="${p[2] - p[0] - 2 * g}" height="${p[3] - p[1] - 2 * g}" rx="${g * 2}" class="rm"/>`).join('')}${(r.furniture || []).map(normFurn).filter(Boolean).map((f) => `<rect x="${f.r[0]}" y="${f.r[1]}" width="${f.r[2] - f.r[0]}" height="${f.r[3] - f.r[1]}" rx="${f.circle ? (f.r[2] - f.r[0]) / 2 : g}" class="fu"/>`).join('')}`; }).join('')}
         ${(c.entities || []).filter((e) => Array.isArray(e.at)).map((e) => `<circle cx="${e.at[0]}" cy="${e.at[1]}" r="${g * 2.6}" class="mk ${domainOf(e.entity)}"/>`).join('')}</svg>`;
     }
     const nDev = (c.entities || []).filter((e) => e.at).length;

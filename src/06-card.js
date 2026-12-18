@@ -25,8 +25,7 @@ const PRESS_DOMAINS = ['button', 'input_button', 'scene', 'script'];
 /* Which wall of which room a window / door segment sits on */
 function wallOf(M, s) {
   const tol = 6 * M.D;
-  for (const r of M.rooms) {
-    const q = r.r;
+  for (const r of M.rooms) for (const q of r.parts) {
     if (segH(s)) {
       const mx = (s[0] + s[2]) / 2;
       if (mx < q[0] || mx > q[2]) continue;
@@ -137,12 +136,13 @@ class GlassFloorplanCard extends HTMLElement {
     let s = {};
     try { s = JSON.parse(localStorage.getItem(this._storeKey()) || '{}'); } catch (e) { /* private mode */ }
     this._tab = this._tab || s.tab || null;
+    this._floor = this._floor || s.floor || null;
     this._mode = this._mode || s.mode || null;
     this._fan = this._fan || s.fan || null;
     this._water = this._water || s.water || null;
   }
   _save() {
-    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
+    try { localStorage.setItem(this._storeKey(), JSON.stringify({ tab: this._tab, floor: this._floor, mode: this._mode, fan: this._fan, water: this._water })); } catch (e) { /* never mind */ }
   }
 
   /* the preview in Home Assistant's card dialog / card picker (HA also sets .preview on every card in edit mode –
@@ -191,7 +191,10 @@ class GlassFloorplanCard extends HTMLElement {
     this._useLang();
     const W = this._ev?.w || this.getBoundingClientRect().width || this.parentElement?.getBoundingClientRect().width || window.innerWidth;
     this._m = this._wantMobile(W);
-    const M = this._M = buildModel(this._config, this._hass, { mobile: this._m });
+    // several floors: the plan of the chosen one (the viewer's choice is kept in this browser)
+    const fl = this._floors = floorList(this._config);
+    if (fl.length && !fl.some((f) => f.id === this._floor)) this._floor = fl[0].id;
+    const M = this._M = buildModel(configForFloor(this._config, this._floor), this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
@@ -234,8 +237,9 @@ class GlassFloorplanCard extends HTMLElement {
         const cy = (w[1] + w[3]) / 2, d = Math.min(230 * D, (q[2] - q[0]) * 0.75);
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
       }).join('');
-      return `<div class="room${r.lb ? ' lb' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div><div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      const sh = this._shapeOf(r);
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -265,6 +269,9 @@ class GlassFloorplanCard extends HTMLElement {
     const Wd = M.widgets, dock = this._m && !Wd.bar, barH = dock || M.wopt.barH, cmp = { normal: '', small: ' cmp', mini: ' cmp xs' }[M.wopt.size];
     const bar = Wd.bar || this._m ? `<div class="tabs${barH ? ' h' : ''}${dock ? ' dock' : ''}" role="tablist" aria-orientation="${barH ? 'horizontal' : 'vertical'}" style="${Wd.bar ? G.at(center(Wd.bar)) : ''}"><i class="knob"></i>
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
+    // floor switcher above the plan (not in the editor, which has its own)
+    const flBar = fl.length > 1 && !this._ev ? `<div class="fls" role="tablist" aria-label="${esc(t('floors'))}">${fl.map((f) => `<button data-floor="${esc(f.id)}" role="tab" aria-selected="${f.id === this._floor}" class="${f.id === this._floor ? 'act' : ''}">${f.icon ? this._iconHtml(f.icon) : ''}<span>${esc(f.name)}</span></button>`).join('')}</div>` : '';
+    this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}</style>
@@ -288,6 +295,7 @@ class GlassFloorplanCard extends HTMLElement {
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
+  ${flBar}
   <div class="pop-wrap"><div class="scrim"></div><div class="pshell"></div><div class="pop" role="dialog" aria-modal="true" tabindex="-1"></div></div>
   <div class="menu" role="menu"></div>
   <div class="toast" role="status"></div>
@@ -315,6 +323,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._watch = this._watchList();
     this._opSig = this._openSig();
 
+    this.shadowRoot.querySelectorAll('.fls button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.floor)));
     this._buildSide();
     this._wire();
     if (this._m) this._mobileInit();
@@ -323,6 +332,29 @@ class GlassFloorplanCard extends HTMLElement {
     this._layout();
     this._applyTab(false);
     requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
+  }
+
+  /* a room of several rectangles: cut to its outline (inside the glass tile of its bounding box), the outline drawn,
+   * the name in the corner of its first rectangle */
+  _shapeOf(r) {
+    if (r.parts.length < 2) return null;
+    const D = this._M.D, g = 6.5 * D, B = r.r, T = [B[0] + g, B[1] + g, B[2] - g, B[3] - g], w = T[2] - T[0], h = T[3] - T[1];
+    const pts = shapePath(r.parts, g, 15 * D);
+    if (!pts.length || w <= 0 || h <= 0) return null;
+    const pct = (v, o, l) => (((v - o) / l) * 100).toFixed(2);
+    const clip = pts.map(([x, y]) => `${pct(x, T[0], w)}% ${pct(y, T[1], h)}%`).join(',');
+    const d = `M${pts.map(([x, y]) => `${(x - T[0]).toFixed(1)} ${(y - T[1]).toFixed(1)}`).join('L')}Z`;
+    const m = r.main, BW = B[2] - B[0], BH = B[3] - B[1];
+    const style = `;clip-path:polygon(${clip});--lx:${pct(m[0], B[0], BW)}%;--ly:${pct(m[1], B[1], BH)}%;--lr:${pct(B[2], m[2], BW)}%;--lb:${pct(B[3], m[3], BH)}%`;
+    return { style, svg: `<svg class="rol" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>` };
+  }
+
+  /* another floor: the whole plan is built again for it */
+  _setFloor(id) {
+    if (!id || id === this._floor || !this._floors?.some((f) => f.id === id)) return;
+    this._floor = id;
+    this._save();
+    this._rebuild();
   }
 
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
@@ -409,19 +441,20 @@ class GlassFloorplanCard extends HTMLElement {
     const padX = clamp(Math.round(W * 0.02), 12, 34);
     const sideW = side ? clamp(Math.round(W * 0.2), 220, 320) : 0, sgap = side ? clamp(Math.round(W * 0.014), 12, 22) : 0;
     let pu = (W - 2 * padX - sideW - sgap) / S.w, avail = 0, padY;
+    const fh = this._flH || 0;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
       const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
       padY = clamp(Math.round(avail * 0.018), 8, 22);
-      pu = Math.min(pu, (avail - 2 * padY) / S.h);
+      pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(sh + 2 * padY);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round((H - sh) / 2);
+    const H = avail || Math.round(sh + 2 * padY + fh);
+    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;

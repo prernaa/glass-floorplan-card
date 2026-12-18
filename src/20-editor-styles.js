@@ -51,6 +51,12 @@ dialog.ed[open] { display: block; }
 .eview { padding: 2px; border-radius: 11px; }
 .eview button { height: 30px; padding: 0 11px; font-size: 13px; }
 .eview button .ic { font-size: 16px; }
+.efl { padding: 2px; border-radius: 11px; max-width: 34vw; overflow-x: auto; scrollbar-width: none; }
+.efl:empty { display: none; }
+.eseg.efl button { flex: none; height: 30px; padding: 0 11px; font-size: 13px; }
+.eseg.efl button .ic { font-size: 16px; }
+.eseg.efl button.fladd { padding: 0 9px; color: var(--t3); }
+.eseg.efl button.fladd:hover { color: var(--t1); }
 
 /* canvas: the live card on a screen of the real size, invisible handles on top */
 .ecv { position: relative; z-index: 1; overflow: hidden; touch-action: none; cursor: default; background: radial-gradient(90% 80% at 50% 0%, rgba(40, 46, 70, .35), rgba(10, 11, 16, 0) 70%), #050608; }
@@ -67,6 +73,7 @@ dialog.ed[open] { display: block; }
 .world { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .world > * { pointer-events: auto; }
 .eroom { position: absolute; border-radius: 12px; transition: box-shadow .15s, background .15s; }
+.eroom.part.psel { box-shadow: inset 0 0 0 1.5px rgba(80, 160, 255, .7); background: rgba(var(--blue), .06); }
 .tool-rooms .eroom:hover, .tool-sketch .eroom:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .04); }
 .ul-on .eroom { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
 .eroom.hot { box-shadow: inset 0 0 0 2px rgba(var(--blue), .95), 0 0 0 5px rgba(var(--blue), .2) !important; background: rgba(var(--blue), .1); }

@@ -8,7 +8,7 @@ Object.assign(GfcEditor.prototype, {
   _panel() {
     if (!this._ins) return;
     const I = this._ins, s = this._s;
-    const map = { room: '_pRoom', furn: '_pFurn', open: '_pOpen', ent: '_pEnt', door: '_pDoor', dock: '_pDock', wid: '_pWid', tile: '_pTile' };
+    const map = { floor: '_pFloor', room: '_pRoom', furn: '_pFurn', open: '_pOpen', ent: '_pEnt', door: '_pDoor', dock: '_pDock', wid: '_pWid', tile: '_pTile' };
     // choosing the values / buttons of a tile, one button of a tile (opened from its settings)
     const tileP = this._tool === 'tiles' && this._tilePick ? this._tileById(this._tilePick) : null;
     const tb = !tileP && this._tool === 'tiles' && this._tb ? this._tileById(this._tb.id) : null;
@@ -132,7 +132,7 @@ Object.assign(GfcEditor.prototype, {
     return [...(none ? [['', none]] : []), ...list.map((id) => [id, `${this._fname(id)} (${id})`])];
   },
   _fname(eid) { const h = this._hs() || {}; return h.states?.[eid]?.attributes?.friendly_name || h.entities?.[eid]?.name || eid; },
-  _areas() { const h = this._hs() || {}; return Object.values(h.areas || {}).sort((a, b) => String(a.name).localeCompare(String(b.name), LOCALE)); },
+  _areas() { const h = this._hs() || {}; return this._floorAreas(Object.values(h.areas || {})).sort((a, b) => String(a.name).localeCompare(String(b.name), LOCALE)); },
 
   /* ---------------------------------------------------------------- sketch / start */
   /* Nothing drawn yet: the ways to a floor plan, side by side (a picture to trace, a file from the Claude skill, the
@@ -225,7 +225,7 @@ Object.assign(GfcEditor.prototype, {
   /* rooms from the Home Assistant areas (their devices come in once the plan is arranged) */
   _fromAreas() {
     const h = this._hs() || {};
-    const auto = autoConfig(h, { lang: LANG });
+    const auto = autoConfig(h, { lang: LANG, only: this._fls ? new Set(this._areas().map((a) => a.area_id)) : null });
     if (!auto.rooms.length) { this._toast(t('ed_noAreas')); return; }
     const have = new Set(this._c.rooms.map((r) => r.area).filter(Boolean));
     const add = auto.rooms.filter((r) => !have.has(r.area));
@@ -333,7 +333,18 @@ Object.assign(GfcEditor.prototype, {
     const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
     const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
     I.append(this._fieldEl(t('ed_width'), wI, true), this._fieldEl(t('ed_depth'), hI, true));
-    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt(((R[2] - R[0]) * (R[3] - R[1])) / 1e4, 1)))}</p>`));
+    I.append(this._el(`<p class="small">${esc(t('ed_area_m2', fmt([R, ...(r.parts || [])].reduce((m, q) => m + (q[2] - q[0]) * (q[3] - q[1]), 0) / 1e4, 1)))}</p>`));
+    // L shapes: more rectangles belong to this room
+    I.append(this._el(`<h3>${esc(t('ed_shape'))}</h3><p class="small" style="margin:-2px 0 10px">${esc(t(r.parts?.length ? 'ed_shapeHelp2' : 'ed_shapeHelp'))}</p>`));
+    const sh = mk('div', 'ebtns');
+    sh.style.marginTop = '0';
+    sh.append(this._btn(`${icon('plus')}<span>${esc(t(this._merge === i ? 'ed_mergeTap' : 'ed_merge'))}</span>`, this._merge === i ? 'blue' : '', () => {
+      this._merge = this._merge === i ? null : i;
+      if (this._merge != null) this._toast(t('ed_mergeTap'));
+      this._draw(); this._panel();
+    }));
+    if (r.parts?.length) sh.append(this._btn(`${icon('restart')}<span>${esc(t('ed_split'))}</span>`, '', () => this._splitRoom(i)));
+    I.append(sh);
     const row = mk('div', 'ebtns');
     row.append(this._btn(`${icon('copy')}<span>${esc(t('ed_duplicate'))}</span>`, '', () => this._duplicateSel()), this._delBtn(t('ed_delete'), () => this._deleteSel()));
     I.append(row);

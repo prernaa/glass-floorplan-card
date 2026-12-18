@@ -94,6 +94,17 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room::after { content: ''; position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .05); transition: box-shadow .5s ease; }
 .room .ri { position: absolute; inset: calc(var(--gap) / -2); pointer-events: none; }
+/* a room of several rectangles (L shape …): cut to its outline, which is drawn instead of the tile's edge */
+.room.shape { border-radius: 0; box-shadow: none !important; }
+.room.shape::after { box-shadow: none !important; }
+.room.shape .rol { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; overflow: visible; }
+.room.shape .rol path { fill: none; stroke: rgba(255, 255, 255, .13); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: stroke .5s ease; }
+.room.shape:hover .rol path { stroke: rgba(255, 255, 255, .3); }
+.room.shape.lit .rol path { stroke: rgba(var(--lc), .6); }
+.room.shape.lit:hover .rol path { stroke: rgba(var(--lc), .85); }
+.room.shape.sel .rol path, .room.shape.cur .rol path { stroke: rgba(80, 160, 255, .95); stroke-width: 3; }
+.room.shape .rl { left: calc(16 * var(--u) + var(--lx)); right: calc(8 * var(--u) + var(--lr)); top: calc(13 * var(--u) + var(--ly)); }
+.room.shape.lb .rl { top: auto; bottom: calc(14 * var(--u) + var(--lb)); }
 .room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 .room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
@@ -235,6 +246,22 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .tabs.h { flex-direction: row; }
 .tabs.h .knob { top: max(4px, calc(6 * var(--u))); bottom: max(4px, calc(6 * var(--u))); left: 0; right: auto; height: auto; width: 0;
   transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
+
+/* Floors: a glass segmented switch above the plan, the chosen floor white */
+.fls { position: absolute; z-index: 9; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; padding: 4px; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none;
+  border-radius: 999px; background: linear-gradient(165deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 30px rgba(0, 0, 0, .25);
+  -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
+.fls::-webkit-scrollbar { display: none; }
+.fls button { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 15px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  font: inherit; font-size: 13.5px; font-weight: 600; color: rgba(235, 235, 245, .8); white-space: nowrap; transition: color .3s ease, background .3s ease, transform .3s var(--snap); }
+.fls button .ic, .fls button ha-icon { font-size: 17px; --mdc-icon-size: 17px; }
+.fls button:not(.act):hover { background: rgba(255, 255, 255, .07); }
+.fls button:active { transform: scale(.95); }
+.fls button.act { color: #0c0c0e; background: linear-gradient(180deg, #fff, #ececf0); box-shadow: 0 2px 10px rgba(0, 0, 0, .25), inset 0 -1px 0 rgba(0, 0, 0, .06); }
+.fls button.act .ic { --ip: currentColor; }
+.fls button.act ha-icon { color: #0c0c0e; }
+.m .fls { top: 6px; }
 
 /* Layer card in the gap */
 .gcard { position: absolute; z-index: 7; display: flex; flex-direction: column; border-radius: calc(26 * var(--u)); overflow: hidden;
