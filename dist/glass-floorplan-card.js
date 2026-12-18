@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.5.0-prerna.1';
+const VERSION = '0.5.1-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1332,7 +1332,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .fu.tv.on { background: linear-gradient(180deg, rgba(190, 210, 255, .55), rgba(120, 160, 255, .35)); box-shadow: inset 0 0 0 1px rgba(200, 220, 255, .75), 0 0 calc(16 * var(--u)) rgba(120, 165, 255, .7); }
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
-.rl b { display: block; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
@@ -9711,7 +9711,11 @@ Object.assign(GfcEditor.prototype, {
     return [...(none ? [['', none]] : []), ...list.map((id) => [id, `${this._fname(id)} (${id})`])];
   },
   _fname(eid) { const h = this._hs() || {}; return h.states?.[eid]?.attributes?.friendly_name || h.entities?.[eid]?.name || eid; },
-  _areas() { const h = this._hs() || {}; return this._floorAreas(Object.values(h.areas || {})).sort((a, b) => String(a.name).localeCompare(String(b.name), LOCALE)); },
+  /* all Home Assistant areas – those on this floor first (a staircase or deck may be on another floor in Home Assistant) */
+  _areas() {
+    const h = this._hs() || {};
+    return Object.values(h.areas || {}).sort((a, b) => (this._areaHere(a) ? 0 : 1) - (this._areaHere(b) ? 0 : 1) || String(a.name).localeCompare(String(b.name), LOCALE));
+  },
 
   /* ---------------------------------------------------------------- sketch / start */
   /* Nothing drawn yet: the ways to a floor plan, side by side (a picture to trace, a file from the Claude skill, the
@@ -9804,7 +9808,7 @@ Object.assign(GfcEditor.prototype, {
   /* rooms from the Home Assistant areas (their devices come in once the plan is arranged) */
   _fromAreas() {
     const h = this._hs() || {};
-    const auto = autoConfig(h, { lang: LANG, only: this._fls ? new Set(this._areas().map((a) => a.area_id)) : null });
+    const auto = autoConfig(h, { lang: LANG, only: this._fls ? new Set(this._areas().filter((a) => this._areaHere(a)).map((a) => a.area_id)) : null });
     if (!auto.rooms.length) { this._toast(t('ed_noAreas')); return; }
     const have = new Set(this._c.rooms.map((r) => r.area).filter(Boolean));
     const add = auto.rooms.filter((r) => !have.has(r.area));
@@ -9850,10 +9854,18 @@ Object.assign(GfcEditor.prototype, {
     const c = this._c, h = this._hs() || {};
     const count = (a) => Object.keys(h.states || {}).filter((id) => this._areaOf(id) === a && this._isPlaceable(id)).length;
     I.append(this._el(`<h3>${esc(t('ed_areasHead'))}</h3><p class="small" style="margin:-2px 0 10px">${esc(t('ed_areasHelp'))}</p>`));
-    const chips = mk('div', 'echips');
-    const areas = this._areas().map((a) => ({ ...a, rooms: c.rooms.filter((r) => r.area === a.area_id).map((r) => r.name), n: count(a.area_id) }))
-      .sort((x, y) => (x.rooms.length ? 1 : 0) - (y.rooms.length ? 1 : 0));
+    let chips = mk('div', 'echips');
+    const areas = this._areas().map((a) => ({ ...a, here: this._areaHere(a), rooms: c.rooms.filter((r) => r.area === a.area_id).map((r) => r.name), n: count(a.area_id) }))
+      .sort((x, y) => (x.here ? 0 : 1) - (y.here ? 0 : 1) || (x.rooms.length ? 1 : 0) - (y.rooms.length ? 1 : 0));
+    const split = areas.some((a) => a.here) && areas.some((a) => !a.here);
     for (const a of areas) {
+      // areas of other floors (a staircase, a deck …) under their own heading
+      if (split && !a.here && !chips.dataset.other) {
+        I.append(chips);
+        I.append(this._el(`<p class="small" style="margin:12px 0 8px">${esc(t('ed_areasOther'))}</p>`));
+        chips = mk('div', 'echips');
+        chips.dataset.other = '1';
+      }
       const done = a.rooms.length > 0;
       const b = mk('button', `echip area${done ? ' done' : ''}${!a.n && !done ? ' empty' : ''}`, `${icon(done ? 'check' : 'grip')}<span>${esc(a.name)}</span>${a.n ? `<small>${a.n}</small>` : ''}`);
       b.title = done ? t('ed_areaIn', a.rooms.join(', ')) : t('ed_areaDrag');
@@ -9883,7 +9895,11 @@ Object.assign(GfcEditor.prototype, {
     const areas = this._areas();
     if (areas.length) {
       const sel = mk('select', 'esel2');
-      sel.innerHTML = [['', t('ed_noArea')], ...areas.map((a) => [a.area_id, a.name])].map(([v, l]) => `<option value="${esc(v)}"${v === (r.area || '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
+      const opt = (v, l) => `<option value="${esc(v)}"${v === (r.area || '') ? ' selected' : ''}>${esc(l)}</option>`;
+      const here = areas.filter((a) => this._areaHere(a)), other = areas.filter((a) => !this._areaHere(a));
+      sel.innerHTML = opt('', t('ed_noArea')) + (here.length && other.length
+        ? `<optgroup label="${esc(this._floorEntry()?.name || '')}">${here.map((a) => opt(a.area_id, a.name)).join('')}</optgroup><optgroup label="${esc(t('ed_areasOther'))}">${other.map((a) => opt(a.area_id, a.name)).join('')}</optgroup>`
+        : areas.map((a) => opt(a.area_id, a.name)).join(''));
       sel.addEventListener('change', () => { if (sel.value) this._assignArea(i, sel.value); else this._change(() => { delete r.area; }, { keepSel: true }); });
       I.append(this._fieldEl(t('ed_area'), sel));
       // one tap on a free area links it (and names the room)
@@ -12010,7 +12026,7 @@ Object.assign(STR.en, {
   ed_floors: 'Floors', ed_floor: 'Floor', ed_floorN: (n) => `Floor ${n}`, ed_addFloor: 'Add floor', ed_floorAdded: (n) => `${n} added – draw its rooms`,
   ed_floorLead: 'Each floor has its own rooms, windows and devices. Layers and tiles are shared by all floors.',
   ed_haFloor: 'Home Assistant floor', ed_noHaFloor: '— none —',
-  ed_haFloorHelp: 'Rooms from areas, the area list and new devices then only use the areas on this floor.',
+  ed_haFloorHelp: 'Rooms from areas then uses only the areas on this floor, and they come first in the area list. Areas of other floors (a staircase, a deck …) can still be linked to rooms here.', ed_areasOther: 'Other floors',
   ed_floorEarlier: 'Move left', ed_floorLater: 'Move right', ed_floorDelete: 'Delete floor',
   ed_floorDelTitle: 'Delete this floor?', ed_floorDelText: 'Its rooms, windows and devices on the plan are removed. The other floors stay.',
   ed_floorDeleted: 'Floor deleted', ed_floorEdit: 'Floor settings',
@@ -12019,7 +12035,7 @@ Object.assign(STR.de, {
   ed_floors: 'Etagen', ed_floor: 'Etage', ed_floorN: (n) => `Etage ${n}`, ed_addFloor: 'Etage hinzufügen', ed_floorAdded: (n) => `${n} hinzugefügt – zeichne ihre Räume`,
   ed_floorLead: 'Jede Etage hat eigene Räume, Fenster und Geräte. Ebenen und Kacheln gelten für alle Etagen.',
   ed_haFloor: 'Etage in Home Assistant', ed_noHaFloor: '— keine —',
-  ed_haFloorHelp: 'Räume aus Bereichen, die Bereichsliste und neue Geräte nutzen dann nur die Bereiche dieser Etage.',
+  ed_haFloorHelp: 'Räume aus Bereichen nutzt dann nur die Bereiche dieser Etage, und sie stehen in der Bereichsliste oben. Bereiche anderer Etagen (Treppe, Terrasse …) lassen sich hier trotzdem mit Räumen verbinden.', ed_areasOther: 'Andere Etagen',
   ed_floorEarlier: 'Nach links', ed_floorLater: 'Nach rechts', ed_floorDelete: 'Etage löschen',
   ed_floorDelTitle: 'Diese Etage löschen?', ed_floorDelText: 'Ihre Räume, Fenster und Geräte im Plan werden entfernt. Die anderen Etagen bleiben.',
   ed_floorDeleted: 'Etage gelöscht', ed_floorEdit: 'Etage einstellen',
@@ -12095,10 +12111,10 @@ Object.assign(GfcEditor.prototype, {
     for (const r of this._c.rooms) { const f = r.area && h.areas?.[r.area]?.floor_id; if (f) n[f] = (n[f] || 0) + 1; }
     return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   },
-  /* areas the editor offers: with a linked Home Assistant floor only the areas on it */
-  _floorAreas(list) {
+  /* an area on the Home Assistant floor this floor is linked to (without a link every area counts as here) */
+  _areaHere(a) {
     const fid = this._floorEntry()?.floor_id;
-    return fid ? list.filter((a) => a.floor_id === fid) : list;
+    return !fid || a?.floor_id === fid;
   },
 
   /* ---------------------------------------------------------------- the floor switch in the top bar */
