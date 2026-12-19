@@ -466,6 +466,8 @@ class GfcEditor extends HTMLElement {
     const c = cleanConfig(this._c);
     c.layout = this._mode === 'phone' || c.layout === 'mobile' ? 'mobile' : 'desktop';
     delete c.underlay;
+    // the same outline as on the dashboard: all floors at one scale
+    if (this._fls?.length > 1 && c.floor_scale !== 'own') c._floorRects = floorsRects(this._fls.filter((f) => f.id !== this._fl).map((f) => f.rooms || []));
     return c;
   }
   /* The visible part of the plan is exactly the card's own – except: fixed while something is dragged, and the

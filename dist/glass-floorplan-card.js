@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.0-prerna.1';
+const VERSION = '0.6.1-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -692,7 +692,7 @@ function bboxOf(rects) {
 
 /* Rotates every coordinate of the model by ±90° (portrait phones) */
 function rotateModel(M, dir) {
-  const B = bboxOf(M.rooms.map((r) => r.r));
+  const B = M.box || bboxOf(M.rooms.map((r) => r.r));
   if (!B) return;
   const P = dir > 0 ? ([x, y]) => [B[0] + (B[3] - y), B[1] + (x - B[0])] : ([x, y]) => [B[0] + (y - B[1]), B[1] + (B[2] - x)];
   // and back (the editor maps pointer positions on a turned plan to the configuration)
@@ -707,6 +707,8 @@ function rotateModel(M, dir) {
   for (const e of M.ents) if (e.at) e.at = P(e.at);
   if (M.door?.at) M.door.at = P(M.door.at);
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
+  if (M.box) M.box = R(M.box);
+  M.ghost = (M.ghost || []).map(R);
   M.rot = dir;
 }
 
@@ -730,6 +732,11 @@ function floorList(cfg) {
   });
 }
 /* the configuration as one floor sees it – a card without floors is returned as it is */
+/* the rectangles of all floors' rooms: every floor is shown in their outline (one scale, one above the other), and
+ * the tiles keep off all of them, so they sit in the same places on every floor */
+function floorsRects(roomLists) {
+  return roomLists.flat().flatMap((r) => [normRect(r?.rect), ...((r?.parts || []).map(normRect))]).filter(Boolean);
+}
 function configForFloor(cfg, id) {
   const fl = floorList(cfg);
   if (!fl.length) return cfg;
@@ -739,6 +746,7 @@ function configForFloor(cfg, id) {
   for (const k of FLOOR_PLAN_KEYS) delete out[k];
   if (f !== fl[0]) for (const k of FLOOR_FIRST_ONLY) delete out[k];
   for (const [k, v] of Object.entries(f)) if (!FLOOR_META.includes(k)) out[k] = v;
+  if (fl.length > 1 && cfg.floor_scale !== 'own') out._floorRects = floorsRects(fl.filter((x) => x !== f).map((x) => (Array.isArray(x.rooms) ? x.rooms : [])));
   return out;
 }
 
@@ -781,7 +789,11 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
 
-  const landscape = (() => { const B = bboxOf(rooms.map((r) => r.r)); return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
+  // all floors share one outline (and so one scale): the rooms of this floor plus the others'
+  const own = bboxOf(rooms.map((r) => r.r));
+  M.ghost = own && Array.isArray(cfg._floorRects) ? cfg._floorRects.map(normRect).filter(Boolean) : [];
+  M.box = M.ghost.length ? bboxOf([own, ...M.ghost]) : null;
+  const landscape = (() => { const B = M.box || own; return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
   if (mobile && rooms.length) {
     const dir = mr === 'auto' ? (landscape ? 1 : 0) : +mr === 90 ? 1 : +mr === -90 || +mr === 270 ? -1 : 0;
@@ -792,7 +804,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
 }
 
 function finishModel(M, hass, mobile) {
-  const B = bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
+  const B = M.box || bboxOf(M.rooms.map((r) => r.r)) || [0, 0, 1200, 800];
   M.bbox = B;
   M.D = Math.sqrt((B[2] - B[0]) * (B[3] - B[1])) / 935;
   const D = M.D;
@@ -933,7 +945,7 @@ function placeWidgets(M, mobile) {
   const occ = new Uint8Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const p = [B[0] + (i + 0.5) * cw, B[1] + (j + 0.5) * ch];
-    if (M.rooms.some((r) => inRect(r.r, p))) occ[j * nx + i] = 1;
+    if (M.rooms.some((r) => inRect(r.r, p)) || M.ghost?.some((q) => inRect(q, p))) occ[j * nx + i] = 1;
   }
   let P;
   const sums = () => {
@@ -8404,6 +8416,8 @@ class GfcEditor extends HTMLElement {
     const c = cleanConfig(this._c);
     c.layout = this._mode === 'phone' || c.layout === 'mobile' ? 'mobile' : 'desktop';
     delete c.underlay;
+    // the same outline as on the dashboard: all floors at one scale
+    if (this._fls?.length > 1 && c.floor_scale !== 'own') c._floorRects = floorsRects(this._fls.filter((f) => f.id !== this._fl).map((f) => f.rooms || []));
     return c;
   }
   /* The visible part of the plan is exactly the card's own – except: fixed while something is dragged, and the
