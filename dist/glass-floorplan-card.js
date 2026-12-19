@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.1-prerna.1';
+const VERSION = '0.6.2-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1365,7 +1365,14 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; }
 .rl b .rli .ic, .rl b .rli ha-icon { font-size: 1.2em; --mdc-icon-size: 1.2em; color: inherit; }
 .room.ico .rl b .rli { margin: 0; }
-.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { font-size: 1.7em; --mdc-icon-size: 1.7em; }
+/* an icon instead of the name: in the middle of the room, as large as fits (cqmin: the room's shorter side) */
+.room.ico { container-type: size; }
+.room.ico .rl, .room.ico.lb .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
+.room.ico .rl b { display: block; overflow: visible; line-height: 1; }
+.room.ico .rl b .rli { display: grid; }
+.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { max-width: none; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); --mdc-icon-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+.room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px); }
+
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
 .room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
@@ -2418,6 +2425,8 @@ class GlassFloorplanCard extends HTMLElement {
   _iconHtml(name) {
     if (name && ICONS[name]) return icon(name);
     if (name && MDI_MAP[name]) return icon(MDI_MAP[name]);
+    // "stairs-down" without "mdi:" is a Material Design icon as well
+    if (name && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(name) && customElements.get('ha-icon')) return `<ha-icon icon="mdi:${esc(name)}"></ha-icon>`;
     if (name && String(name).includes(':') && customElements.get('ha-icon')) return `<ha-icon icon="${esc(name)}"></ha-icon>`;
     return icon('dot');
   }
