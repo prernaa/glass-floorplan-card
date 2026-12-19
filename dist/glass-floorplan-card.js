@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.2-prerna.1';
+const VERSION = '0.6.3-prerna.1';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -765,7 +765,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
       // a symbol for the room: beside its name, or instead of it (label_mode: icon)
-      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
+      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -1362,15 +1362,25 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
 .rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
-.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; }
-.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1.2em; --mdc-icon-size: 1.2em; color: inherit; }
+/* the icon's size is set on .rli (here container units resolve against the room); the icon inside – also the shadow
+ * DOM of ha-icon – just takes 1em */
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(1.2em, 34cqw); line-height: 1; }
+.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; }
+.rl b .rn { font-style: inherit; }
 .room.ico .rl b .rli { margin: 0; }
 /* an icon instead of the name: in the middle of the room, as large as fits (cqmin: the room's shorter side) */
-.room.ico { container-type: size; }
+.room { container-type: size; }
 .room.ico .rl, .room.ico.lb .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
 .room.ico .rl b { display: block; overflow: visible; line-height: 1; }
-.room.ico .rl b .rli { display: grid; }
-.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { max-width: none; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); --mdc-icon-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+.room.ico .rl b .rli { display: grid; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+/* name and icon in a room too narrow for the name: just the icon, as large as fits */
+@container (max-width: 72px) {
+  .room.bo .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
+  .room.bo .rl b { display: block; overflow: visible; line-height: 1; }
+  .room.bo .rl b .rn { display: none; }
+  .room.bo .rl b .rli { display: grid; margin: 0; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+  .room.bo .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
 .room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px); }
 
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1381,9 +1391,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: min(max(34px, calc(52 * var(--u))), var(--lmax, 9999px)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: max(30px, calc(44 * var(--u))); }
+.dev { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -1416,10 +1426,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: max(34px, calc(50 * var(--u))); }
+.dev.val { --ls: min(max(34px, calc(50 * var(--u))), var(--lmax, 9999px)); }
 .dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: max(30px, calc(44 * var(--u))); }
+.dev.val.sens { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
 .dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
@@ -2288,8 +2298,8 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -2408,9 +2418,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
+  /* a button never grows past its room (a little over half its shorter side) nor into the next button in the same room */
+  _markerMax(e) {
+    const M = this._M, r = M?.byRoom?.[e.room];
+    if (!r || !e.at) return '';
+    const q = r.parts.find((x) => inRect(x, e.at)) || r.r;
+    let cm = 0.6 * Math.min(q[2] - q[0], q[3] - q[1]);
+    for (const o of M.ents) {
+      if (o === e || !o.at || o.room !== e.room || o.plan === false || o.win) continue;
+      cm = Math.min(cm, 0.94 * Math.hypot(o.at[0] - e.at[0], o.at[1] - e.at[1]));
+    }
+    return `;--lmax:max(22px, calc(${(cm / M.D).toFixed(2)} * var(--u)))`;
+  }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._markerMax(e)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -5279,9 +5301,9 @@ const STYLES_M = `
 .root[data-type="cover"] .dev.cov:not(.on) .disc { background: rgba(255, 255, 255, .08); }
 
 /* ---------------------------------------------------------------- phone */
-.m .lamp { --ls: max(32px, calc(52 * var(--u))); }
-.m .dev { --ls: max(27px, calc(44 * var(--u))); }
-.m .dev.val { --ls: max(31px, calc(50 * var(--u))); }
+.m .lamp { --ls: min(max(32px, calc(52 * var(--u))), var(--lmax, 9999px)); }
+.m .dev { --ls: min(max(27px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.m .dev.val { --ls: min(max(31px, calc(50 * var(--u))), var(--lmax, 9999px)); }
 .m .dev.val .vt { font-size: 11px; }
 .m .rl { left: 9px; right: 5px; top: 8px; }
 .m .rl b { font-size: 12px; }

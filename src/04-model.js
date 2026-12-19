@@ -334,7 +334,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
       // a symbol for the room: beside its name, or instead of it (label_mode: icon)
-      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
+      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });

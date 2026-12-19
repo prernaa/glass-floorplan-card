@@ -248,8 +248,8 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : esc(r.name)}</b><span></span></div><div class="badge"></div></div>`;
+      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
@@ -368,9 +368,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
+  /* a button never grows past its room (a little over half its shorter side) nor into the next button in the same room */
+  _markerMax(e) {
+    const M = this._M, r = M?.byRoom?.[e.room];
+    if (!r || !e.at) return '';
+    const q = r.parts.find((x) => inRect(x, e.at)) || r.r;
+    let cm = 0.6 * Math.min(q[2] - q[0], q[3] - q[1]);
+    for (const o of M.ents) {
+      if (o === e || !o.at || o.room !== e.room || o.plan === false || o.win) continue;
+      cm = Math.min(cm, 0.94 * Math.hypot(o.at[0] - e.at[0], o.at[1] - e.at[1]));
+    }
+    return `;--lmax:max(22px, calc(${(cm / M.D).toFixed(2)} * var(--u)))`;
+  }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._markerMax(e)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
