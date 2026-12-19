@@ -692,12 +692,13 @@ class GfcEditor extends HTMLElement {
       return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 30 * F.k];
     };
     if (!this._bare()) c.entities.forEach((e, i) => {
-      const on = sel?.t === 'ent' && sel.i === i, m = e.at && (onCard(card?._mk?.[e.entity]) || onWin(e.entity));
+      const on = (sel?.t === 'ent' && sel.i === i) || !!this._fxSel?.has(i), m = e.at && (onCard(card?._mk?.[this._cid(e)]) || onWin(e.entity));
       // a selected device without a button there (plan: false, another layer) is shown where it is
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
       const out = !c.rooms.some((r) => inRect(r.rect, e.at));
-      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
+      const fx = fxMembers(e);
+      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
     if (c.door?.at && (dm || sel?.t === 'door')) {
@@ -910,6 +911,7 @@ class GfcEditor extends HTMLElement {
     }
     if (k === 'mk') {
       const m = el.dataset.m;
+      if (!m && this._fxDown(e, +el.dataset.i)) return;
       pick(m ? { t: m } : { t: 'ent', i: +el.dataset.i }, 'devices');
       // a contact on a window is dragged from its window (where its handle is)
       const e0 = !m && this._c.entities[+el.dataset.i], win = e0 && this._winOf(e0.entity);
@@ -1142,6 +1144,7 @@ class GfcEditor extends HTMLElement {
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._multi?.size > 1) { e.preventDefault(); this._groupNudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); return; }
+    if (e.key === 'Escape' && this._fxOn()) { e.preventDefault(); e.stopPropagation(); this._endFx(); return; }
     if (e.key === 'Escape' && this._multi?.size) { e.preventDefault(); e.stopPropagation(); this._endMulti(); return; }
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -1254,8 +1257,9 @@ class GfcEditor extends HTMLElement {
     const room = this._c.rooms[i];
     if (!room || !areaId) return;
     const old = room.area;
-    this._change(() => { this._linkArea(room, areaId); this._rehome([old, areaId]); });
-    this._toast(t('ed_assigned', room.name));
+    let gone = 0;
+    this._change(() => { this._linkArea(room, areaId); this._rehome([old, areaId]); gone = this._dropOldArea(room, old); });
+    this._toast(gone ? t('ed_areaLeft', gone, this._hs()?.areas?.[old]?.name || old) : t('ed_assigned', room.name));
   }
   /* devices that sit in a room of another area (the areas were linked anew) move to their own area's room */
   _rehome(areas) {
@@ -1498,7 +1502,7 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       for (const eid of eids) {
         const st = this._hs()?.states?.[eid], kind = kindOf(eid, st);
-        if (this._c.entities.some((x) => x.entity === eid && x.at)) continue;
+        if (this._c.entities.some((x) => x.at && (x.entity === eid || (fxMembers(x) || []).includes(eid)))) continue;
         const e = { entity: eid, at: this._spotFor(eid) };
         if (kind === 'light') e.icon = guessLampIcon(eid, st);
         const i = this._c.entities.findIndex((x) => x.entity === eid);

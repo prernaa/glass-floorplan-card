@@ -18,6 +18,12 @@ Object.assign(GfcEditor.prototype, {
     const layer = !detail && this._tool === 'layers' && this._editLayer ? this._layerDef(this._editLayer) : null;
     const picker = !detail && this._tool === 'devices' && this._picker ? this._layerDef(this._picker) : null;
     const choose = this._choose;
+    if (this._fxOn() && !choose) {
+      if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
+      I.innerHTML = ''; this._view = 'fx';
+      this._pFxPick(I);
+      return;
+    }
     if (this._multiOn() && !choose) {
       if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
       I.innerHTML = ''; this._view = 'm';
@@ -522,7 +528,7 @@ Object.assign(GfcEditor.prototype, {
     if (L.type === 'vacuum') { this._vacuumPanel(I); this._extrasSection(I, L); return; }
     const h = this._hs() || {};
     const filt = L.type === 'custom' ? LAYER_FILTER.custom : LAYER_FILTER[L.type];
-    const placed = new Set(this._c.entities.filter((e) => e.at).map((e) => e.entity));
+    const placed = new Set(this._c.entities.filter((e) => e.at).flatMap((e) => fxMembers(e) || [e.entity]));
     const q = this._q.trim().toLowerCase();
     const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => filt(domainOf(id), h.states[id]?.attributes?.device_class) && !h.entities?.[id]?.hidden), q);
     const search = this._searchEl('_q', t('ed_search'));
@@ -825,6 +831,7 @@ Object.assign(GfcEditor.prototype, {
         : v === 'off' ? t('ed_onWin_offHelp') : v === 'auto' && !openingSensor(e.entity, st) ? t(contactOnly(e.entity) ? 'ed_onWin_notContact' : 'ed_onWin_device') + how : t('ed_onWin_noWin');
       I.append(this._el(`<p class="small">${esc(msg)}</p>`));
     }
+    if (kind === 'light' && this._s?.t === 'ent') this._fxSection(I, this._s.i);
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
