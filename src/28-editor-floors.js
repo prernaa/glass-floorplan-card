@@ -220,6 +220,7 @@ Object.assign(GfcEditor.prototype, {
     if (i > 0) row.append(this._btn(`${icon('chevL')}<span>${esc(t('ed_floorEarlier'))}</span>`, '', () => this._moveFloor(-1)));
     if (i < this._fls.length - 1) row.append(this._btn(`<span>${esc(t('ed_floorLater'))}</span>${icon('chevR')}`, '', () => this._moveFloor(1)));
     if (row.children.length) I.append(row);
+    this._straysSection(I);
     const dup = mk('div', 'ebtns');
     dup.append(this._btn(`${icon('copy')}<span>${esc(t('ed_floorDup'))}</span>`, '', () => this._dupFloor()));
     I.append(dup);

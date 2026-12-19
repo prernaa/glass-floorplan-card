@@ -67,6 +67,21 @@ rooms:
 
 In the editor, Shift-click (or ⌘ / Ctrl-click) rooms to select several; on a touch screen use *Select several rooms* in the Rooms list or a room's settings, then tap the rooms. Drag one of them, or use the arrow keys (Shift for larger steps), to move them all – with their devices, furniture, windows on their outer walls and the front door. *Done* or Escape ends it.
 
+## Fixtures: several bulbs as one lamp
+
+A ceiling light with three smart bulbs can be one button on the plan. In the editor, Shift-click (or ⌘ / Ctrl-click) the bulbs on the plan, or select one bulb and use *Merge with other bulbs* on a touch screen, then click **Merge into one fixture**. The first bulb keeps its place (moved to the middle of them all) and its settings. **Split into single bulbs** in its settings puts them back; *Add bulbs* and the ✕ on a bulb change it.
+
+On the dashboard the fixture switches and dims all its bulbs together. It counts as on while any bulb is on; its brightness is the average of the bulbs that are on, and its glow takes the colour of the first bulb that is on. *All off*, modes and layers treat it like any lamp. In the room's pop-up, *Bulbs* shows each bulb on its own. Holding it opens the first bulb in Home Assistant (or its own `hold_action`). Nothing is created in Home Assistant – for a real light group, make a *Light group* helper there and place that instead.
+
+```yaml
+entities:
+  - { entity: light.dining_1, group: [light.dining_2, light.dining_3], at: [420, 300], name: Dining, icon: chandelier }
+```
+
+## Devices from other floors
+
+A floor's settings show **Remove devices from other floors** when the floor has devices whose Home Assistant area has no room on it (after duplicating a floor, for instance). It removes them from this floor only. Linking a room to another area also takes the old area's devices out of that room, unless another room on the floor still has that area.
+
 ## Modes
 
 Give scenes or scripts the label **Dashboard mode** (or `Dashboard-Modus`) in Home Assistant. They appear under *Mode* with their name and icon. A leading number (`1 Evening`) only sets the order.
@@ -218,6 +233,7 @@ mobile:
 | `name`, `icon` | Override the name and symbol. Symbols include `bulb`, `ceiling`, `chandelier`, `pendant`, `lamp`, `floorlamp`, `desklamp`, `strip`, `spot`, `wall`, `sprout`, `candle`, `plug`, `fan`, `lock`, `blinds`, `thermo` …, or any `mdi:` icon. |
 | `watt`, `power` | Rated power (estimate × brightness) or a power sensor |
 | `kelvin`, `color` | Display colour for lamps without colour information |
+| `group` | Lights only: more bulbs that make one fixture with this one (see *Fixtures*) |
 | `beams` | 1–6 light cones (spots) instead of a round glow |
 | `reach` | Glow radius in cm |
 | `plan: false` | No button on the plan (glow and pop-up tile only) |
