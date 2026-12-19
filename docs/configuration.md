@@ -47,6 +47,8 @@ floors:
 layers: [...]                     # shared
 ```
 
+All floors are shown at the **same scale**, one above the other: each uses the outline of all floors' rooms together, so 1 m is the same size on every floor and the stairs line up – as long as the floors are drawn in the same coordinates (start the second floor from a duplicate of the first, or trace it over the same template). `floor_scale: own` lets each floor fill the screen on its own instead.
+
 A floor's settings (tap its name in the editor's floor bar) can **duplicate** it: the copy gets the same rooms, windows, devices and tiles, ready to change. Plan floors don't have to match Home Assistant floors: the same area can be linked to rooms on several plan floors (a staircase on two levels, for instance). Its devices are placed by themselves only once, on the first floor it was linked on; drag them onto the other floors from the device list.
 
 ## L-shaped rooms
