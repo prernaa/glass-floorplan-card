@@ -385,6 +385,8 @@ class GlassFloorplanCard extends HTMLElement {
   _iconHtml(name) {
     if (name && ICONS[name]) return icon(name);
     if (name && MDI_MAP[name]) return icon(MDI_MAP[name]);
+    // "stairs-down" without "mdi:" is a Material Design icon as well
+    if (name && /^[a-z0-9]+(-[a-z0-9]+)+$/.test(name) && customElements.get('ha-icon')) return `<ha-icon icon="mdi:${esc(name)}"></ha-icon>`;
     if (name && String(name).includes(':') && customElements.get('ha-icon')) return `<ha-icon icon="${esc(name)}"></ha-icon>`;
     return icon('dot');
   }
