@@ -12,9 +12,9 @@ const STYLES_M = `
 .root[data-type="cover"] .dev.cov:not(.on) .disc { background: rgba(255, 255, 255, .08); }
 
 /* ---------------------------------------------------------------- phone */
-.m .lamp { --ls: max(32px, calc(52 * var(--u))); }
-.m .dev { --ls: max(27px, calc(44 * var(--u))); }
-.m .dev.val { --ls: max(31px, calc(50 * var(--u))); }
+.m .lamp { --ls: min(max(32px, calc(52 * var(--u))), var(--lmax, 9999px)); }
+.m .dev { --ls: min(max(27px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.m .dev.val { --ls: min(max(31px, calc(50 * var(--u))), var(--lmax, 9999px)); }
 .m .dev.val .vt { font-size: 11px; }
 .m .rl { left: 9px; right: 5px; top: 8px; }
 .m .rl b { font-size: 12px; }

@@ -152,15 +152,25 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
 .rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
-.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; }
-.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1.2em; --mdc-icon-size: 1.2em; color: inherit; }
+/* the icon's size is set on .rli (here container units resolve against the room); the icon inside – also the shadow
+ * DOM of ha-icon – just takes 1em */
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(1.2em, 34cqw); line-height: 1; }
+.rl b .rli .ic, .rl b .rli ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; }
+.rl b .rn { font-style: inherit; }
 .room.ico .rl b .rli { margin: 0; }
 /* an icon instead of the name: in the middle of the room, as large as fits (cqmin: the room's shorter side) */
-.room.ico { container-type: size; }
+.room { container-type: size; }
 .room.ico .rl, .room.ico.lb .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
 .room.ico .rl b { display: block; overflow: visible; line-height: 1; }
-.room.ico .rl b .rli { display: grid; }
-.room.ico .rl b .rli .ic, .room.ico .rl b .rli ha-icon { max-width: none; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); --mdc-icon-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+.room.ico .rl b .rli { display: grid; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+/* name and icon in a room too narrow for the name: just the icon, as large as fits */
+@container (max-width: 72px) {
+  .room.bo .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
+  .room.bo .rl b { display: block; overflow: visible; line-height: 1; }
+  .room.bo .rl b .rn { display: none; }
+  .room.bo .rl b .rli { display: grid; margin: 0; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+  .room.bo .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+}
 .room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px); }
 
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -171,9 +181,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: min(max(34px, calc(52 * var(--u))), var(--lmax, 9999px)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: max(30px, calc(44 * var(--u))); }
+.dev { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -206,10 +216,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: max(34px, calc(50 * var(--u))); }
+.dev.val { --ls: min(max(34px, calc(50 * var(--u))), var(--lmax, 9999px)); }
 .dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: max(30px, calc(44 * var(--u))); }
+.dev.val.sens { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
 .dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
