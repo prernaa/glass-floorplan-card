@@ -62,6 +62,7 @@ class GlassFloorplanCard extends HTMLElement {
   setConfig(config) {
     if (!config || typeof config !== 'object') throw new Error('Invalid configuration');
     this._config = JSON.parse(JSON.stringify(config));
+    if (this._raw) this._hass = this._wrapHass(this._raw);
     this._restore();
     if (this._built) this._rebuild();
   }
@@ -75,6 +76,7 @@ class GlassFloorplanCard extends HTMLElement {
   setEditorView(config, ev) {
     this._ev = ev || null;
     this._config = JSON.parse(JSON.stringify(config));
+    if (this._raw) this._hass = this._wrapHass(this._raw);
     if (ev?.tab) this._tab = ev.tab;
     if (this._built && this._hass) this._rebuild();
   }
@@ -112,7 +114,8 @@ class GlassFloorplanCard extends HTMLElement {
 
   set hass(hass) {
     const first = !this._hass;
-    this._hass = hass;
+    this._raw = hass;
+    this._hass = this._wrapHass(hass);
     this._useLang();
     if (!this._built) this._build();
     else if (first) this._rebuild();
@@ -122,7 +125,12 @@ class GlassFloorplanCard extends HTMLElement {
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
-  get hass() { return this._hass; }
+  get hass() { return this._raw || this._hass; }
+  /* the fixtures (several bulbs as one lamp) as virtual lights – see 04b-fixtures */
+  _wrapHass(h) {
+    if (this._fxCfg !== this._config) { this._fxCfg = this._config; this._fx = fixturesOf(this._config); this._fxCache = new Map(); }
+    return fxHass(h, this._fx, this._fxCache);
+  }
   /* theme: dark (default) | light | auto (follows Home Assistant's dark mode, else the device) */
   _applyTheme() {
     if (!this._root) return;
@@ -442,7 +450,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -1309,7 +1317,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!window.loadCardHelpers) { ph(); return; }
     const make = () => window.loadCardHelpers().then((h) => h.createCardElement(cfg)).then((c) => {
       if (box.getRootNode() !== this.shadowRoot) return;
-      c.hass = this._hass;
+      c.hass = this._raw || this._hass;
       // a custom card that loads later replaces its error card
       c.addEventListener('ll-rebuild', (ev) => { ev.stopPropagation(); this._haCards = this._haCards.filter((x) => x !== c); make(); }, { once: true });
       box.replaceChildren(c);

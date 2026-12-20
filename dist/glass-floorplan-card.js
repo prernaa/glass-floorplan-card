@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.1';
+const VERSION = '0.6.3-prerna.2';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -133,6 +133,7 @@ const STR = {
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
     loadingForecast: 'Loading forecast …',
     nOfLightsOn: (n, m) => `${n} of ${m} ${pl(m, 'light', 'lights')} on`, lightOff: 'Light off', allLightsOff: 'All lights off',
+    fxBulbs: 'Bulbs', fxLess: 'Less',
     colour: 'Colour', whiteTone: 'White', pickColour: 'Pick colour', power: 'On / off', previous: 'Previous', playPause: 'Play / pause', next: 'Next', volume: 'Volume',
     openDoor: 'Open door', slideToOpen: 'Slide to open', rang: 'Rang', opened: 'Opened', opening: 'Opening …', doorOpen: 'Door is open',
     settings: 'Settings', nDevices: (n) => `${n} ${pl(n, 'device', 'devices')}`, scene: 'Scene', script: 'Script', devices: 'Devices', sensors: 'Sensors',
@@ -578,8 +579,9 @@ const actionsOf = (o) => ({ tap: normAction(o.tap_action), hold: normAction(o.ho
 function normEntity(e) {
   if (typeof e === 'string') e = { entity: e };
   if (!e || typeof e.entity !== 'string' || !e.entity.includes('.')) return null;
+  const members = fxMembers(e);
   return {
-    entity: e.entity, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
+    entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
     plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
@@ -878,7 +880,7 @@ function buildLayers(M) {
   if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
   return out;
 }
-const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
+const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity) || (!!e.members && L.ents.has(e.members[0])));
 
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
@@ -1206,6 +1208,86 @@ function routeBetween(M, fromRoom, toRoom) {
   const pts = [];
   for (const { k, e } of hops) pts.push(...(e.a === k ? [e.ina, e.door, e.inb] : [e.inb, e.door, e.ina]));
   return pts.map((p) => [...p]);
+}
+
+/* ---------------------------------------------------------------- Fixtures: several bulbs as one lamp
+ * A light with `group: [light.b, light.c]` stands for one fixture of several bulbs (a ceiling light with three bulbs …).
+ * Nothing is created in Home Assistant: the card shows a virtual light `light.gfc_fixture_<first bulb>` whose state it
+ * works out from the bulbs (on = any bulb on, brightness = average of the bulbs that are on, colour of the first bulb
+ * that is on) and every call to it goes to the bulbs. */
+const FX_PREFIX = 'light.gfc_fixture_';
+const fxId = (eid) => FX_PREFIX + String(eid).split('.').pop();
+const isFx = (eid) => typeof eid === 'string' && eid.startsWith(FX_PREFIX);
+/* the bulbs of an entity entry, or null when it is no fixture */
+function fxMembers(e) {
+  if (!e || typeof e !== 'object' || typeof e.entity !== 'string' || domainOf(e.entity) !== 'light' || !Array.isArray(e.group)) return null;
+  const m = [...new Set([e.entity, ...e.group.filter((x) => typeof x === 'string' && domainOf(x) === 'light')])];
+  return m.length > 1 ? m : null;
+}
+/* all fixtures of a card (every floor): virtual id → { members, name, icon } */
+function fixturesOf(cfg) {
+  const out = new Map();
+  const all = [...(Array.isArray(cfg?.entities) ? cfg.entities : []), ...(Array.isArray(cfg?.floors) ? cfg.floors : []).flatMap((f) => (Array.isArray(f?.entities) ? f.entities : []))];
+  for (const e of all) {
+    const m = fxMembers(e);
+    if (m && !out.has(fxId(e.entity))) out.set(fxId(e.entity), { members: m, name: e.name || null, icon: e.icon || null });
+  }
+  return out;
+}
+function fxState(S, id, f) {
+  const ms = f.members.map((m) => S[m]).filter(Boolean);
+  const live = ms.filter((s) => !unavailable(s)), on = live.filter(isOn);
+  const src = on[0] || live[0] || ms[0];
+  const a = src?.attributes || {};
+  const bri = on.map((s) => s.attributes?.brightness).filter((v) => Number.isFinite(v));
+  const modes = [...new Set(live.flatMap((s) => s.attributes?.supported_color_modes || []))];
+  const first = S[f.members[0]]?.attributes?.friendly_name;
+  const times = ms.map((s) => s.last_changed).filter(Boolean).sort();
+  const attributes = {
+    ...a, entity_id: f.members, gfc_fixture: true,
+    friendly_name: f.name || (first ? `${first} +${f.members.length - 1}` : id.slice(FX_PREFIX.length).replace(/_/g, ' ')),
+    supported_color_modes: modes.length ? modes : a.supported_color_modes,
+    brightness: on.length ? (bri.length ? Math.round(avg(bri)) : a.brightness) : null,
+  };
+  if (f.icon) attributes.icon = f.icon;
+  const t = times[times.length - 1] || src?.last_changed;
+  return { entity_id: id, state: !ms.length || !live.length ? 'unavailable' : on.length ? 'on' : 'off', attributes, last_changed: t, last_updated: t, context: src?.context };
+}
+/* a toggle of a fixture switches all its bulbs the same way (not each one over) */
+function fxExpand(h, fx, domain, service, data, target) {
+  const map = (v) => {
+    const ids = [].concat(v ?? []);
+    if (!ids.some(isFx)) return v;
+    return [...new Set(ids.flatMap((x) => fx.get(x)?.members || [x]))];
+  };
+  const all = [].concat(data?.entity_id ?? [], target?.entity_id ?? []);
+  if (service === 'toggle' && all.length && all.every((x) => isFx(x))) {
+    service = all.some((x) => isOn(h.states[x])) ? 'turn_off' : 'turn_on';
+    if (domain === 'homeassistant') domain = 'light';
+  }
+  if (data?.entity_id != null) data = { ...data, entity_id: map(data.entity_id) };
+  if (target?.entity_id != null) target = { ...target, entity_id: map(target.entity_id) };
+  return [domain, service, data, target];
+}
+/* hass with the fixtures in it – the real one stays in .gfcRaw (Home Assistant's own cards get that) */
+function fxHass(h, fx, cache) {
+  if (!h || !fx?.size) return h;
+  const states = { ...h.states };
+  for (const [id, f] of fx) {
+    const key = f.members.map((m) => h.states[m]);
+    const c = cache.get(id);
+    if (c && c.f === f && c.key.every((s, i) => s === key[i])) { states[id] = c.st; continue; }
+    states[id] = fxState(h.states, id, f);
+    cache.set(id, { f, key, st: states[id] });
+  }
+  const w = Object.create(h);
+  Object.defineProperty(w, 'states', { value: states, enumerable: true });
+  Object.defineProperty(w, 'gfcRaw', { value: h });
+  w.callService = (domain, service, data, target, ...rest) => {
+    const [d, s, dt, tg] = fxExpand(w, fx, domain, service, data, target);
+    return tg !== undefined ? h.callService(d, s, dt, tg, ...rest) : h.callService(d, s, dt);
+  };
+  return w;
 }
 
 /* ================================================================== Styles (everything scales with --u = px per design unit) */
@@ -1796,6 +1878,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .tile .tv { margin-top: 2px; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile.na { opacity: .45; }
 .tile.grp .tb { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.psec:not(.exp) .tile.fxm { display: none; }
+.tile.fxm .tb { height: 120px; margin-top: 44px; }
+.sec .fxb { font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--t2); background: rgba(255, 255, 255, .08); border: 0; border-radius: 99px; padding: 4px 10px; cursor: pointer; }
+.sec .fxb:hover { color: var(--t1); }
 .tiles .tdiv { flex: none; width: 1px; align-self: stretch; margin: 8px 2px 34px; background: rgba(255, 255, 255, .1); }
 /* cover tiles: the shutter comes down from the top */
 .tile.cov .fill { top: 0; bottom: auto; height: calc(100% - var(--v, 0%)); background: repeating-linear-gradient(180deg, rgba(210, 216, 228, .5) 0 9px, rgba(150, 156, 170, .5) 9px 10px);
@@ -2112,6 +2198,7 @@ class GlassFloorplanCard extends HTMLElement {
   setConfig(config) {
     if (!config || typeof config !== 'object') throw new Error('Invalid configuration');
     this._config = JSON.parse(JSON.stringify(config));
+    if (this._raw) this._hass = this._wrapHass(this._raw);
     this._restore();
     if (this._built) this._rebuild();
   }
@@ -2125,6 +2212,7 @@ class GlassFloorplanCard extends HTMLElement {
   setEditorView(config, ev) {
     this._ev = ev || null;
     this._config = JSON.parse(JSON.stringify(config));
+    if (this._raw) this._hass = this._wrapHass(this._raw);
     if (ev?.tab) this._tab = ev.tab;
     if (this._built && this._hass) this._rebuild();
   }
@@ -2162,7 +2250,8 @@ class GlassFloorplanCard extends HTMLElement {
 
   set hass(hass) {
     const first = !this._hass;
-    this._hass = hass;
+    this._raw = hass;
+    this._hass = this._wrapHass(hass);
     this._useLang();
     if (!this._built) this._build();
     else if (first) this._rebuild();
@@ -2172,7 +2261,12 @@ class GlassFloorplanCard extends HTMLElement {
     this._update();
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
-  get hass() { return this._hass; }
+  get hass() { return this._raw || this._hass; }
+  /* the fixtures (several bulbs as one lamp) as virtual lights – see 04b-fixtures */
+  _wrapHass(h) {
+    if (this._fxCfg !== this._config) { this._fxCfg = this._config; this._fx = fixturesOf(this._config); this._fxCache = new Map(); }
+    return fxHass(h, this._fx, this._fxCache);
+  }
   /* theme: dark (default) | light | auto (follows Home Assistant's dark mode, else the device) */
   _applyTheme() {
     if (!this._root) return;
@@ -2492,7 +2586,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -3359,7 +3453,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (!window.loadCardHelpers) { ph(); return; }
     const make = () => window.loadCardHelpers().then((h) => h.createCardElement(cfg)).then((c) => {
       if (box.getRootNode() !== this.shadowRoot) return;
-      c.hass = this._hass;
+      c.hass = this._raw || this._hass;
       // a custom card that loads later replaces its error card
       c.addEventListener('ll-rebuild', (ev) => { ev.stopPropagation(); this._haCards = this._haCards.filter((x) => x !== c); make(); }, { once: true });
       box.replaceChildren(c);
@@ -3835,11 +3929,21 @@ Object.assign(GlassFloorplanCard.prototype, {
     w.append(this._secHead(t('layer_light'), true));
     const tiles = mk('div', 'tiles');
     // light groups whose members are in the room come first, with a divider
-    const groups = lights.filter((l) => Array.isArray(this._hass.states[l.entity]?.attributes?.entity_id));
+    const groups = lights.filter((l) => !l.members && Array.isArray(this._hass.states[l.entity]?.attributes?.entity_id));
     const rest = lights.filter((l) => !groups.includes(l));
     groups.forEach((l) => tiles.append(this._tile({ ...l, group: true }, upd)));
     if (groups.length && rest.length) tiles.append(mk('i', 'tdiv'));
-    rest.forEach((l) => tiles.append(this._tile(l, upd)));
+    // a fixture (several bulbs as one lamp): its bulbs one by one behind "Bulbs"
+    rest.forEach((l) => {
+      tiles.append(this._tile(l, upd));
+      (l.members || []).forEach((m) => { const x = this._tile({ entity: m, room: l.room }, upd); x.classList.add('fxm'); tiles.append(x); });
+    });
+    if (rest.some((l) => l.members)) {
+      const b = mk('button', 'fxb', esc(t('fxBulbs')));
+      b.type = 'button';
+      b.addEventListener('click', () => { const o = w.classList.toggle('exp'); b.textContent = t(o ? 'fxLess' : 'fxBulbs'); });
+      w.firstChild.append(b);
+    }
     w.append(tiles);
     lights.forEach((l) => { const c = this._colorRow(l, upd); if (c) w.append(c); });
     return w;
@@ -4156,6 +4260,7 @@ Object.assign(GlassFloorplanCard.prototype, {
    * Admins go straight to the device page (Settings → Devices); entities without a device (groups, helpers)
    * or users without admin rights get the Home Assistant info dialog. */
   _openDevice(eid, el, infoOnly) {
+    if (isFx(eid)) eid = this._fx?.get(eid)?.members[0] || eid;
     const h = this._hass, dev = h?.entities?.[eid]?.device_id;
     try { navigator.vibrate?.(10); } catch (e) { /* never mind */ }
     if (el && !this._reduced) el.animate([{ transform: 'scale(.93)' }, { transform: 'scale(1.02)', offset: 0.6 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
@@ -7728,6 +7833,7 @@ dialog.ed[open] { display: block; }
 .emk.sel { box-shadow: 0 0 0 3px rgb(var(--blue)), 0 0 0 8px rgba(var(--blue), .25); }
 .emk.ghost { box-shadow: 0 0 0 2px rgba(var(--blue), .9); outline: 1.5px dashed rgba(255, 255, 255, .7); outline-offset: 3px; }
 .emk.dock { border-radius: 30%; }
+.emk.fx::before { content: attr(data-n); position: absolute; left: -5px; bottom: -5px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 99px; background: rgb(var(--blue)); color: #fff; font-size: 10.5px; font-weight: 800; display: grid; place-items: center; pointer-events: none; }
 .emk.warn::after { content: '!'; position: absolute; right: -4px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: rgb(var(--orange)); color: #1a0e00; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .ewid { position: absolute; border-radius: 14px; cursor: move; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); outline: 1.5px dashed rgba(255, 255, 255, .45); outline-offset: 3px; }
 .ewid span { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 650; white-space: nowrap; color: #0c0c0e; background: rgba(255, 255, 255, .85); pointer-events: none; }
@@ -8673,12 +8779,13 @@ class GfcEditor extends HTMLElement {
       return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 30 * F.k];
     };
     if (!this._bare()) c.entities.forEach((e, i) => {
-      const on = sel?.t === 'ent' && sel.i === i, m = e.at && (onCard(card?._mk?.[e.entity]) || onWin(e.entity));
+      const on = (sel?.t === 'ent' && sel.i === i) || !!this._fxSel?.has(i), m = e.at && (onCard(card?._mk?.[this._cid(e)]) || onWin(e.entity));
       // a selected device without a button there (plan: false, another layer) is shown where it is
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
       const out = !c.rooms.some((r) => inRect(r.rect, e.at));
-      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}" data-k="mk" data-i="${i}" style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
+      const fx = fxMembers(e);
+      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
     if (c.door?.at && (dm || sel?.t === 'door')) {
@@ -8891,6 +8998,7 @@ class GfcEditor extends HTMLElement {
     }
     if (k === 'mk') {
       const m = el.dataset.m;
+      if (!m && this._fxDown(e, +el.dataset.i)) return;
       pick(m ? { t: m } : { t: 'ent', i: +el.dataset.i }, 'devices');
       // a contact on a window is dragged from its window (where its handle is)
       const e0 = !m && this._c.entities[+el.dataset.i], win = e0 && this._winOf(e0.entity);
@@ -9123,6 +9231,7 @@ class GfcEditor extends HTMLElement {
     if ((e.key === 'r' || e.key === 'R') && this._s?.t === 'furn') { e.preventDefault(); this._rotateFurn(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (arrows && this._multi?.size > 1) { e.preventDefault(); this._groupNudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); return; }
+    if (e.key === 'Escape' && this._fxOn()) { e.preventDefault(); e.stopPropagation(); this._endFx(); return; }
     if (e.key === 'Escape' && this._multi?.size) { e.preventDefault(); e.stopPropagation(); this._endMulti(); return; }
     if (arrows && this._s) { e.preventDefault(); this._nudge(arrows[0] * (e.shiftKey ? 50 : ED_GRID), arrows[1] * (e.shiftKey ? 50 : ED_GRID)); }
   }
@@ -9235,8 +9344,9 @@ class GfcEditor extends HTMLElement {
     const room = this._c.rooms[i];
     if (!room || !areaId) return;
     const old = room.area;
-    this._change(() => { this._linkArea(room, areaId); this._rehome([old, areaId]); });
-    this._toast(t('ed_assigned', room.name));
+    let gone = 0;
+    this._change(() => { this._linkArea(room, areaId); this._rehome([old, areaId]); gone = this._dropOldArea(room, old); });
+    this._toast(gone ? t('ed_areaLeft', gone, this._hs()?.areas?.[old]?.name || old) : t('ed_assigned', room.name));
   }
   /* devices that sit in a room of another area (the areas were linked anew) move to their own area's room */
   _rehome(areas) {
@@ -9479,7 +9589,7 @@ class GfcEditor extends HTMLElement {
     this._change(() => {
       for (const eid of eids) {
         const st = this._hs()?.states?.[eid], kind = kindOf(eid, st);
-        if (this._c.entities.some((x) => x.entity === eid && x.at)) continue;
+        if (this._c.entities.some((x) => x.at && (x.entity === eid || (fxMembers(x) || []).includes(eid)))) continue;
         const e = { entity: eid, at: this._spotFor(eid) };
         if (kind === 'light') e.icon = guessLampIcon(eid, st);
         const i = this._c.entities.findIndex((x) => x.entity === eid);
@@ -9767,6 +9877,12 @@ Object.assign(GfcEditor.prototype, {
     const layer = !detail && this._tool === 'layers' && this._editLayer ? this._layerDef(this._editLayer) : null;
     const picker = !detail && this._tool === 'devices' && this._picker ? this._layerDef(this._picker) : null;
     const choose = this._choose;
+    if (this._fxOn() && !choose) {
+      if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
+      I.innerHTML = ''; this._view = 'fx';
+      this._pFxPick(I);
+      return;
+    }
     if (this._multiOn() && !choose) {
       if (this._view?.startsWith('t:')) this._scrollMem[this._view] = I.scrollTop;
       I.innerHTML = ''; this._view = 'm';
@@ -10271,7 +10387,7 @@ Object.assign(GfcEditor.prototype, {
     if (L.type === 'vacuum') { this._vacuumPanel(I); this._extrasSection(I, L); return; }
     const h = this._hs() || {};
     const filt = L.type === 'custom' ? LAYER_FILTER.custom : LAYER_FILTER[L.type];
-    const placed = new Set(this._c.entities.filter((e) => e.at).map((e) => e.entity));
+    const placed = new Set(this._c.entities.filter((e) => e.at).flatMap((e) => fxMembers(e) || [e.entity]));
     const q = this._q.trim().toLowerCase();
     const ids = this._matchQ(Object.keys(h.states || {}).filter((id) => filt(domainOf(id), h.states[id]?.attributes?.device_class) && !h.entities?.[id]?.hidden), q);
     const search = this._searchEl('_q', t('ed_search'));
@@ -10574,6 +10690,7 @@ Object.assign(GfcEditor.prototype, {
         : v === 'off' ? t('ed_onWin_offHelp') : v === 'auto' && !openingSensor(e.entity, st) ? t(contactOnly(e.entity) ? 'ed_onWin_notContact' : 'ed_onWin_device') + how : t('ed_onWin_noWin');
       I.append(this._el(`<p class="small">${esc(msg)}</p>`));
     }
+    if (kind === 'light' && this._s?.t === 'ent') this._fxSection(I, this._s.i);
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
@@ -12474,6 +12591,7 @@ Object.assign(GfcEditor.prototype, {
     if (i > 0) row.append(this._btn(`${icon('chevL')}<span>${esc(t('ed_floorEarlier'))}</span>`, '', () => this._moveFloor(-1)));
     if (i < this._fls.length - 1) row.append(this._btn(`<span>${esc(t('ed_floorLater'))}</span>${icon('chevR')}`, '', () => this._moveFloor(1)));
     if (row.children.length) I.append(row);
+    this._straysSection(I);
     const dup = mk('div', 'ebtns');
     dup.append(this._btn(`${icon('copy')}<span>${esc(t('ed_floorDup'))}</span>`, '', () => this._dupFloor()));
     I.append(dup);
@@ -12661,6 +12779,175 @@ Object.assign(GfcEditor.prototype, {
     row.append(this._btn(`${icon('check')}<span>${esc(t('ed_multiDone'))}</span>`, 'primary', () => this._endMulti()));
     I.append(row);
     if (!this._multiMode) I.append(this._el(`<p class="small">${esc(t('ed_multiKeys'))}</p>`));
+  },
+});
+
+/* ================================================================== Floor plan editor: bulbs → one fixture, stray devices
+ * Shift / ⌘ / Ctrl click bulbs on the plan (or "Merge with other bulbs" on a touch screen) to choose several, then
+ * "Merge into one fixture": the first bulb keeps its place and gets `group: [the others]`, the others leave the plan.
+ * "Split" puts them back. Nothing changes in Home Assistant. Also: devices whose area has no room on this floor
+ * (a floor duplicated from another one) can be removed in one go. */
+
+Object.assign(STR.en, {
+  ed_fxPick: 'Merge bulbs into one fixture', ed_fxN: (n) => `${n} bulbs selected`, ed_fxPick1: 'Tap the other bulbs of this fixture on the plan',
+  ed_fxLead: 'They become one button on the plan that switches and dims all of them together. Each bulb can still be switched on its own in the room’s pop-up. Nothing changes in Home Assistant.',
+  ed_fxKeys: 'Tip: on a computer, Shift-click or ⌘-click bulbs to select several.', ed_fxMerge: 'Merge into one fixture', ed_fxCancel: 'Cancel',
+  ed_fxStart: 'Merge with other bulbs', ed_fxOnlyLights: 'Only lights can be merged into a fixture.',
+  ed_fxOf: (n) => `Fixture of ${n} bulbs`, ed_fxSplit: 'Split into single bulbs', ed_fxAdd: 'Add bulbs', ed_fxRemove: 'Take out',
+  ed_fxMerged: (n) => `${n} bulbs merged into one fixture`, ed_fxSplitDone: (n) => `Split into ${n} bulbs`,
+  ed_strays: (n) => `Remove ${n} ${pl(n, 'device', 'devices')} from other floors`,
+  ed_straysHelp: 'Devices whose Home Assistant area has no room on this floor, for example after duplicating a floor.',
+  ed_straysTitle: 'Remove devices from other floors?', ed_straysText: (n, a) => `${n} ${pl(n, 'device', 'devices')} on this floor belong to areas that have no room here (${a}). They are removed from this floor only. Other floors and Home Assistant stay as they are.`,
+  ed_straysOk: 'Remove', ed_straysDone: (n) => `Removed ${n} ${pl(n, 'device', 'devices')}`,
+  ed_areaLeft: (n, a) => `Removed ${n} ${pl(n, 'device', 'devices')} of ${a} from this room`,
+});
+
+Object.assign(GfcEditor.prototype, {
+  /* the id the live card uses for a device (a fixture is a virtual light there) */
+  _cid(e) { return fxMembers(e) ? fxId(e.entity) : e.entity; },
+  _fxOn() { return !!(this._fxMode || this._fxSel?.size > 1); },
+  _isLightEnt(i) { const e = this._c.entities[i]; return !!e && domainOf(e.entity) === 'light'; },
+  _toggleFx(i) {
+    if (!this._isLightEnt(i)) { this._toast(t('ed_fxOnlyLights')); return; }
+    if (!this._fxSel) this._fxSel = new Set();
+    if (!this._fxSel.size && this._s?.t === 'ent' && this._s.i !== i && this._isLightEnt(this._s.i)) this._fxSel.add(this._s.i);
+    if (this._fxSel.has(i)) this._fxSel.delete(i); else this._fxSel.add(i);
+    if (this._fxSel.size === 1 && !this._fxMode) { this._s = { t: 'ent', i: [...this._fxSel][0] }; this._fxSel.clear(); } else this._s = null;
+    this._draw(); this._panel();
+  },
+  _startFx(i) {
+    this._fxSel = new Set(i != null ? [i] : []);
+    this._fxMode = true;
+    this._s = null;
+    this._draw(); this._panel();
+  },
+  _endFx(sel) {
+    this._fxSel?.clear();
+    this._fxMode = false;
+    this._s = sel ?? null;
+    this._draw(); this._panel();
+  },
+  /* a press on a device marker while choosing bulbs (or with shift / ⌘) */
+  _fxDown(e, i) {
+    if (e.shiftKey || e.metaKey || e.ctrlKey || this._fxMode) { this._toggleFx(i); return true; }
+    return false;
+  },
+  _mergeFx() {
+    const c = this._c, idx = [...this._fxSel].filter((i) => this._isLightEnt(i)).sort((a, b) => a - b);
+    if (idx.length < 2) return;
+    const ents = idx.map((i) => c.entities[i]), base = ents[0];
+    const members = [...new Set(ents.flatMap((e) => fxMembers(e) || [e.entity]))];
+    const pts = ents.map((e) => e.at).filter(Boolean);
+    let keep;
+    this._change(() => {
+      base.group = members.filter((m) => m !== base.entity);
+      if (pts.length) base.at = [r0(avg(pts.map((p) => p[0]))), r0(avg(pts.map((p) => p[1])))];
+      if (!base.name) delete base.name;
+      const drop = new Set(idx.slice(1));
+      c.entities = c.entities.filter((_, j) => !drop.has(j));
+      keep = c.entities.indexOf(base);
+    });
+    this._toast(t('ed_fxMerged', members.length));
+    this._endFx({ t: 'ent', i: keep });
+  },
+  _splitFx(i) {
+    const c = this._c, e = c.entities[i], m = fxMembers(e);
+    if (!m) return;
+    this._change(() => {
+      delete e.group;
+      const at = e.at || [0, 0];
+      m.slice(1).forEach((id, k) => {
+        if (c.entities.some((x) => x.entity === id)) return;
+        const a = (2 * Math.PI * (k + 1)) / m.length;
+        c.entities.push({ entity: id, at: [r0(at[0] + 40 * Math.cos(a)), r0(at[1] + 40 * Math.sin(a))], ...(e.icon ? { icon: e.icon } : {}) });
+      });
+    }, { keepSel: true });
+    this._toast(t('ed_fxSplitDone', m.length));
+  },
+  _takeOutFx(i, id) {
+    const c = this._c, e = c.entities[i];
+    this._change(() => {
+      e.group = (e.group || []).filter((x) => x !== id);
+      if (!e.group.length) delete e.group;
+      if (!c.entities.some((x) => x.entity === id)) c.entities.push({ entity: id, at: e.at ? [e.at[0] + 40, e.at[1]] : undefined, ...(e.icon ? { icon: e.icon } : {}) });
+    }, { keepSel: true });
+  },
+
+  /* the panel while bulbs are chosen */
+  _pFxPick(I) {
+    const n = this._fxSel?.size || 0, c = this._c;
+    I.append(this._el(`<h2>${esc(n > 1 ? t('ed_fxN', n) : t('ed_fxPick'))}</h2><p class="lead">${esc(n > 1 ? t('ed_fxLead') : t('ed_fxPick1'))}</p>`));
+    if (n) {
+      const chips = mk('div', 'echips');
+      for (const i of this._fxSel) {
+        const e = c.entities[i];
+        const b = mk('button', 'echip', `${esc(e?.name || this._fname(e?.entity))}${icon('close')}`);
+        b.addEventListener('click', () => this._toggleFx(i));
+        chips.append(b);
+      }
+      I.append(chips);
+    }
+    const row = mk('div', 'ebtns');
+    row.append(this._btn(`<span>${esc(t('ed_fxCancel'))}</span>`, '', () => this._endFx()));
+    if (n > 1) row.append(this._btn(`${icon('check')}<span>${esc(t('ed_fxMerge'))}</span>`, 'primary', () => this._mergeFx()));
+    I.append(row);
+    if (!this._fxMode) I.append(this._el(`<p class="small">${esc(t('ed_fxKeys'))}</p>`));
+  },
+  /* in a light's settings: its bulbs (a fixture) or a way to merge it with others */
+  _fxSection(I, i) {
+    const e = this._c.entities[i], m = fxMembers(e);
+    if (m) {
+      I.append(this._el(`<h3>${esc(t('ed_fxOf', m.length))}</h3>`));
+      const chips = mk('div', 'echips');
+      m.forEach((id, k) => {
+        const b = mk('button', 'echip', `${esc(this._fname(id))}${k ? icon('close') : ''}`);
+        if (k) { b.title = t('ed_fxRemove'); b.addEventListener('click', () => this._takeOutFx(i, id)); } else b.disabled = true;
+        chips.append(b);
+      });
+      I.append(chips);
+      const row = mk('div', 'ebtns');
+      row.append(this._btn(`${icon('plus')}<span>${esc(t('ed_fxAdd'))}</span>`, '', () => this._startFx(i)));
+      row.append(this._btn(`<span>${esc(t('ed_fxSplit'))}</span>`, '', () => this._splitFx(i)));
+      I.append(row);
+    } else {
+      const row = mk('div', 'ebtns');
+      row.append(this._btn(`${icon('plus')}<span>${esc(t('ed_fxStart'))}</span>`, '', () => this._startFx(i)));
+      I.append(row);
+    }
+  },
+
+  /* ---------------------------------------------------------------- devices of areas that have no room on this floor */
+  _strays() {
+    const c = this._c, areas = new Set(c.rooms.map((r) => r.area).filter(Boolean));
+    if (!areas.size) return [];
+    return c.entities.filter((e) => { const a = this._areaOf(e.entity); return a && !areas.has(a); });
+  },
+  _removeStrays() {
+    const s = this._strays(), h = this._hs() || {};
+    if (!s.length) return;
+    const names = [...new Set(s.map((e) => h.areas?.[this._areaOf(e.entity)]?.name || this._areaOf(e.entity)))].join(', ');
+    this._confirm({ title: t('ed_straysTitle'), text: t('ed_straysText', s.length, names), ok: t('ed_straysOk'), danger: true }, () => {
+      const set = new Set(s);
+      this._change(() => { this._c.entities = this._c.entities.filter((e) => !set.has(e)); });
+      this._toast(t('ed_straysDone', s.length));
+    });
+  },
+  _straysSection(I) {
+    const n = this._strays().length;
+    if (!n) return;
+    const row = mk('div', 'ebtns');
+    row.append(this._delBtn(t('ed_strays', n), () => this._removeStrays(), 'none'));
+    I.append(row);
+    I.append(this._el(`<p class="small">${esc(t('ed_straysHelp'))}</p>`));
+  },
+  /* a room linked to another area: the old area's devices in it leave, unless another room here still has that area */
+  _dropOldArea(room, old) {
+    const c = this._c;
+    if (!old || old === room.area || c.rooms.some((r) => r.area === old)) return 0;
+    const inRoom = (p) => p && [room.rect, ...(room.parts || [])].some((q) => inRect(q, p));
+    const before = c.entities.length;
+    c.entities = c.entities.filter((e) => !(inRoom(e.at) && this._areaOf(e.entity) === old));
+    return before - c.entities.length;
   },
 });
 

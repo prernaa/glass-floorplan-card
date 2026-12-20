@@ -387,11 +387,21 @@ Object.assign(GlassFloorplanCard.prototype, {
     w.append(this._secHead(t('layer_light'), true));
     const tiles = mk('div', 'tiles');
     // light groups whose members are in the room come first, with a divider
-    const groups = lights.filter((l) => Array.isArray(this._hass.states[l.entity]?.attributes?.entity_id));
+    const groups = lights.filter((l) => !l.members && Array.isArray(this._hass.states[l.entity]?.attributes?.entity_id));
     const rest = lights.filter((l) => !groups.includes(l));
     groups.forEach((l) => tiles.append(this._tile({ ...l, group: true }, upd)));
     if (groups.length && rest.length) tiles.append(mk('i', 'tdiv'));
-    rest.forEach((l) => tiles.append(this._tile(l, upd)));
+    // a fixture (several bulbs as one lamp): its bulbs one by one behind "Bulbs"
+    rest.forEach((l) => {
+      tiles.append(this._tile(l, upd));
+      (l.members || []).forEach((m) => { const x = this._tile({ entity: m, room: l.room }, upd); x.classList.add('fxm'); tiles.append(x); });
+    });
+    if (rest.some((l) => l.members)) {
+      const b = mk('button', 'fxb', esc(t('fxBulbs')));
+      b.type = 'button';
+      b.addEventListener('click', () => { const o = w.classList.toggle('exp'); b.textContent = t(o ? 'fxLess' : 'fxBulbs'); });
+      w.firstChild.append(b);
+    }
     w.append(tiles);
     lights.forEach((l) => { const c = this._colorRow(l, upd); if (c) w.append(c); });
     return w;
@@ -708,6 +718,7 @@ Object.assign(GlassFloorplanCard.prototype, {
    * Admins go straight to the device page (Settings → Devices); entities without a device (groups, helpers)
    * or users without admin rights get the Home Assistant info dialog. */
   _openDevice(eid, el, infoOnly) {
+    if (isFx(eid)) eid = this._fx?.get(eid)?.members[0] || eid;
     const h = this._hass, dev = h?.entities?.[eid]?.device_id;
     try { navigator.vibrate?.(10); } catch (e) { /* never mind */ }
     if (el && !this._reduced) el.animate([{ transform: 'scale(.93)' }, { transform: 'scale(1.02)', offset: 0.6 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });

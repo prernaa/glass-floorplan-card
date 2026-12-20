@@ -586,6 +586,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .tile .tv { margin-top: 2px; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile.na { opacity: .45; }
 .tile.grp .tb { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.psec:not(.exp) .tile.fxm { display: none; }
+.tile.fxm .tb { height: 120px; margin-top: 44px; }
+.sec .fxb { font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--t2); background: rgba(255, 255, 255, .08); border: 0; border-radius: 99px; padding: 4px 10px; cursor: pointer; }
+.sec .fxb:hover { color: var(--t1); }
 .tiles .tdiv { flex: none; width: 1px; align-self: stretch; margin: 8px 2px 34px; background: rgba(255, 255, 255, .1); }
 /* cover tiles: the shutter comes down from the top */
 .tile.cov .fill { top: 0; bottom: auto; height: calc(100% - var(--v, 0%)); background: repeating-linear-gradient(180deg, rgba(210, 216, 228, .5) 0 9px, rgba(150, 156, 170, .5) 9px 10px);

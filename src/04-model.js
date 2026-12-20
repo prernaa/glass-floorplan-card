@@ -147,8 +147,9 @@ const actionsOf = (o) => ({ tap: normAction(o.tap_action), hold: normAction(o.ho
 function normEntity(e) {
   if (typeof e === 'string') e = { entity: e };
   if (!e || typeof e.entity !== 'string' || !e.entity.includes('.')) return null;
+  const members = fxMembers(e);
   return {
-    entity: e.entity, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
+    entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
     plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
@@ -447,7 +448,7 @@ function buildLayers(M) {
   if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
   return out;
 }
-const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity));
+const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity) || (!!e.members && L.ents.has(e.members[0])));
 
 /* ---------------------------------------------------------------- Window and door contacts
  * A contact shows on the window or front door nearest to it on the walls of its room (a door contact prefers the front door,
