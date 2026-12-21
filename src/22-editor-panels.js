@@ -811,13 +811,15 @@ Object.assign(GfcEditor.prototype, {
     const icons = kind === 'light' ? LAMP_ICONS : DEVICE_ICONS;
     const cur = e.icon || (kind === 'light' ? 'bulb' : GlassFloorplanCard.prototype._autoIcon(e.entity, st));
     const grid = mk('div', 'eicons');
-    for (const n of icons) {
-      const b = mk('button', n === cur ? 'act' : '', icon(n));
+    // an mdi icon (or a glass one not offered here) stands first, picked
+    for (const n of icons.includes(cur) ? icons : [cur, ...icons]) {
+      const b = mk('button', n === cur ? 'act' : '', this._iconHtml(n));
       b.title = n;
       b.addEventListener('click', () => this._change(() => { e.icon = n; }, { keepSel: true }));
       grid.append(b);
     }
     I.append(this._fieldEl(t('ed_icon'), grid));
+    this._mdiField(I, e.icon, (v) => { if (v) e.icon = v; else delete e.icon; }, st?.attributes?.icon);
     // window / door contact: on its window – automatic, always or never
     const d = domainOf(e.entity);
     // contacts, and devices that open something: a door opener, a lock, a switch (window drive), a cover
@@ -1007,6 +1009,28 @@ Object.assign(GfcEditor.prototype, {
       I.append(b);
     }
     I.append(this._el(`<p class="small">${esc(t('ed_viewsApart'))}</p>`));
+  },
+
+  /* any Home Assistant icon (mdi:…) for a device, a tile or a button – typed, or the one the entity has in Home Assistant */
+  _mdiField(I, cur, set, haIcon) {
+    const mdi = cur && String(cur).includes(':') ? cur : '';
+    const save = (v) => this._change(() => set(v), { keepSel: true });
+    const inp = this._inp(mdi, () => {}, { placeholder: haIcon || 'mdi:washing-machine' });
+    inp.addEventListener('change', () => {
+      let v = inp.value.trim();
+      if (v && !v.includes(':')) v = `mdi:${v}`;
+      if (v !== mdi) save(v);
+    });
+    const row = mk('div', 'emdi');
+    row.append(inp);
+    if (haIcon && haIcon !== mdi && String(haIcon).includes(':')) {
+      const b = mk('button', 'echip', `${this._iconHtml(haIcon)}<span>${esc(t('ed_mdiHa'))}</span>`);
+      b.title = haIcon;
+      b.addEventListener('click', () => save(haIcon));
+      row.append(b);
+    }
+    I.append(this._fieldEl(t('ed_mdiIcon'), row));
+    I.append(this._el(`<p class="small">${esc(t('ed_mdiHelp'))}</p>`));
   },
 
   /* a symbol for the room – beside its name or instead of it */

@@ -198,6 +198,10 @@ dialog.ed[open] { display: block; }
   background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); transition: background .2s, color .2s; }
 .echip .ic { font-size: 15px; }
 .echip:hover { background: rgba(255, 255, 255, .12); color: var(--t1); }
+.emdi { display: flex; gap: 8px; align-items: center; }
+.emdi .einp { flex: 1; min-width: 0; }
+.emdi .echip { flex: none; height: 38px; border-radius: 11px; }
+.echip ha-icon { --mdc-icon-size: 16px; }
 .echip.act { background: #fff; color: #0c0c0e; box-shadow: none; }
 .echip.act .ic { --ip: currentColor; }
 .echip.chk.act { background: rgba(var(--blue), .9); color: #fff; }
@@ -212,6 +216,8 @@ dialog.ed[open] { display: block; }
 .eicons button:hover { background: rgba(255, 255, 255, .11); }
 .eicons button.act { background: #fff; }
 .eicons button.act .ic { --ip: #0c0c0e; }
+.eicons button ha-icon { --mdc-icon-size: 20px; }
+.eicons button.act ha-icon { color: #0c0c0e; }
 .esearch { position: relative; }
 .esearch .ic { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 16px; opacity: .7; pointer-events: none; }
 .esearch .einp { padding-left: 34px; }

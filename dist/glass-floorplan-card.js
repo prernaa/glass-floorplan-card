@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.4';
+const VERSION = '0.6.3-prerna.5';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1544,11 +1544,12 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.on.dk .ring circle, .dev.on.dk .ring circle { stroke: rgba(255, 255, 255, .5); }
 .dev .ring circle { stroke: rgba(255, 255, 255, .78); }
 .dev.on .ring circle { stroke: rgba(10, 24, 60, .45); }
-.lamp > .ic, .dev > .ic, .dev > ha-icon, .dev > ha-state-icon { position: relative; font-size: calc(var(--ls) * .48); stroke-width: 1.95; transition: color .3s ease; pointer-events: none; }
+.lamp > .ic, .lamp > ha-icon, .dev > .ic, .dev > ha-icon, .dev > ha-state-icon { position: relative; font-size: calc(var(--ls) * .48); stroke-width: 1.95; transition: color .3s ease; pointer-events: none; }
 .dev > .ic { font-size: calc(var(--ls) * .46); }
-.dev > ha-icon, .dev > ha-state-icon { --mdc-icon-size: calc(var(--ls) * .5); }
+.lamp > ha-icon, .dev > ha-icon, .dev > ha-state-icon { --mdc-icon-size: calc(var(--ls) * .5); }
 .lamp.on > .ic { --ip: currentColor; color: rgba(44, 30, 2, .9); }
-.lamp.on.dk > .ic { color: #fff; }
+.lamp.on > ha-icon { color: rgba(44, 30, 2, .9); }
+.lamp.on.dk > .ic, .lamp.on.dk > ha-icon { color: #fff; }
 .dev.on > .ic { --ip: currentColor; color: rgba(10, 24, 60, .88); }
 .dev.on > ha-icon, .dev.on > ha-state-icon { color: rgba(10, 24, 60, .88); }
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
@@ -7997,6 +7998,10 @@ dialog.ed[open] { display: block; }
   background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09); transition: background .2s, color .2s; }
 .echip .ic { font-size: 15px; }
 .echip:hover { background: rgba(255, 255, 255, .12); color: var(--t1); }
+.emdi { display: flex; gap: 8px; align-items: center; }
+.emdi .einp { flex: 1; min-width: 0; }
+.emdi .echip { flex: none; height: 38px; border-radius: 11px; }
+.echip ha-icon { --mdc-icon-size: 16px; }
 .echip.act { background: #fff; color: #0c0c0e; box-shadow: none; }
 .echip.act .ic { --ip: currentColor; }
 .echip.chk.act { background: rgba(var(--blue), .9); color: #fff; }
@@ -8011,6 +8016,8 @@ dialog.ed[open] { display: block; }
 .eicons button:hover { background: rgba(255, 255, 255, .11); }
 .eicons button.act { background: #fff; }
 .eicons button.act .ic { --ip: #0c0c0e; }
+.eicons button ha-icon { --mdc-icon-size: 20px; }
+.eicons button.act ha-icon { color: #0c0c0e; }
 .esearch { position: relative; }
 .esearch .ic { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 16px; opacity: .7; pointer-events: none; }
 .esearch .einp { padding-left: 34px; }
@@ -10740,13 +10747,15 @@ Object.assign(GfcEditor.prototype, {
     const icons = kind === 'light' ? LAMP_ICONS : DEVICE_ICONS;
     const cur = e.icon || (kind === 'light' ? 'bulb' : GlassFloorplanCard.prototype._autoIcon(e.entity, st));
     const grid = mk('div', 'eicons');
-    for (const n of icons) {
-      const b = mk('button', n === cur ? 'act' : '', icon(n));
+    // an mdi icon (or a glass one not offered here) stands first, picked
+    for (const n of icons.includes(cur) ? icons : [cur, ...icons]) {
+      const b = mk('button', n === cur ? 'act' : '', this._iconHtml(n));
       b.title = n;
       b.addEventListener('click', () => this._change(() => { e.icon = n; }, { keepSel: true }));
       grid.append(b);
     }
     I.append(this._fieldEl(t('ed_icon'), grid));
+    this._mdiField(I, e.icon, (v) => { if (v) e.icon = v; else delete e.icon; }, st?.attributes?.icon);
     // window / door contact: on its window – automatic, always or never
     const d = domainOf(e.entity);
     // contacts, and devices that open something: a door opener, a lock, a switch (window drive), a cover
@@ -10936,6 +10945,28 @@ Object.assign(GfcEditor.prototype, {
       I.append(b);
     }
     I.append(this._el(`<p class="small">${esc(t('ed_viewsApart'))}</p>`));
+  },
+
+  /* any Home Assistant icon (mdi:…) for a device, a tile or a button – typed, or the one the entity has in Home Assistant */
+  _mdiField(I, cur, set, haIcon) {
+    const mdi = cur && String(cur).includes(':') ? cur : '';
+    const save = (v) => this._change(() => set(v), { keepSel: true });
+    const inp = this._inp(mdi, () => {}, { placeholder: haIcon || 'mdi:washing-machine' });
+    inp.addEventListener('change', () => {
+      let v = inp.value.trim();
+      if (v && !v.includes(':')) v = `mdi:${v}`;
+      if (v !== mdi) save(v);
+    });
+    const row = mk('div', 'emdi');
+    row.append(inp);
+    if (haIcon && haIcon !== mdi && String(haIcon).includes(':')) {
+      const b = mk('button', 'echip', `${this._iconHtml(haIcon)}<span>${esc(t('ed_mdiHa'))}</span>`);
+      b.title = haIcon;
+      b.addEventListener('click', () => save(haIcon));
+      row.append(b);
+    }
+    I.append(this._fieldEl(t('ed_mdiIcon'), row));
+    I.append(this._el(`<p class="small">${esc(t('ed_mdiHelp'))}</p>`));
   },
 
   /* a symbol for the room – beside its name or instead of it */
@@ -12135,6 +12166,7 @@ Object.assign(GfcEditor.prototype, {
         grid.append(b);
       }
       I.append(this._fieldEl(t('ed_icon'), grid));
+      this._mdiField(I, x.icon, (v) => { if (v) x.icon = v; else delete x.icon; }, ents[0] ? this._hs()?.states?.[eidOf(ents[0])]?.attributes?.icon : null);
       this._actionsSection(I, x, eidOf(ents[0]), t('ed_tileActDefault'));
     } else this._cardField(I, x);
     // size in tiles
@@ -12306,6 +12338,7 @@ Object.assign(GfcEditor.prototype, {
       grid.append(btn);
     }
     I.append(this._fieldEl(t('ed_icon'), grid));
+    this._mdiField(I, b.icon, (v) => { if (v) b.icon = v; else delete b.icon; }, b.entity ? this._hs()?.states?.[b.entity]?.attributes?.icon : null);
     const d = domainOf(b.entity || ''), tap = TOGGLE_DOMAINS.includes(d) ? 'ed_dt_toggle' : PRESS_DOMAINS.includes(d) ? 'ed_dt_press' : d === 'cover' ? 'ed_dt_cover' : 'ed_dt_info';
     this._actionsSection(I, b, b.entity, b.entity ? t('ed_btnActDefault', t(tap)) : t('ed_btnActNone'));
     const rowB = mk('div', 'ebtns');
@@ -12682,6 +12715,7 @@ Object.assign(STR.en, {
   ed_theme: 'Look', ed_theme_dark: 'Dark', ed_theme_light: 'Light', ed_theme_help: 'Auto follows the dark mode of Home Assistant on each device.',
   ed_roomIcon: 'Icon', ed_roomIconHelp: 'A glass symbol above, or any Home Assistant icon such as mdi:stairs.', ed_roomShow: 'Show',
   ed_show_name: 'Name', ed_show_icon: 'Icon', ed_show_both: 'Both',
+  ed_mdiIcon: 'Home Assistant icon', ed_mdiHa: 'Its own', ed_mdiHelp: 'Any icon from Home Assistant, such as mdi:dishwasher or mdi:ceiling-fan-light. Empty: the symbol above.',
   ed_shape: 'Shape', ed_shapeHelp: 'For an L-shaped room: draw the second rectangle as a room next to it, then merge it in here.',
   ed_shapeHelp2: 'This room is made of several rectangles. Split it to edit them one by one.',
   ed_merge: 'Merge another room into this', ed_mergeTap: 'Now tap the room to merge in', ed_split: 'Split into rectangles',
@@ -12691,6 +12725,7 @@ Object.assign(STR.de, {
   ed_theme: 'Aussehen', ed_theme_dark: 'Dunkel', ed_theme_light: 'Hell', ed_theme_help: 'Automatisch folgt dem Dunkelmodus von Home Assistant auf jedem Gerät.',
   ed_roomIcon: 'Symbol', ed_roomIconHelp: 'Ein Glas-Symbol oben oder ein Home-Assistant-Symbol wie mdi:stairs.', ed_roomShow: 'Zeigen',
   ed_show_name: 'Name', ed_show_icon: 'Symbol', ed_show_both: 'Beides',
+  ed_mdiIcon: 'Home-Assistant-Symbol', ed_mdiHa: 'Sein eigenes', ed_mdiHelp: 'Jedes Symbol aus Home Assistant, etwa mdi:dishwasher oder mdi:ceiling-fan-light. Leer: das Symbol oben.',
   ed_shape: 'Form', ed_shapeHelp: 'Für einen L-förmigen Raum: zeichne das zweite Rechteck als Raum daneben und füge es hier hinzu.',
   ed_shapeHelp2: 'Dieser Raum besteht aus mehreren Rechtecken. Teile ihn, um sie einzeln zu bearbeiten.',
   ed_merge: 'Anderen Raum hinzufügen', ed_mergeTap: 'Tippe jetzt auf den Raum, der dazukommt', ed_split: 'In Rechtecke teilen',
