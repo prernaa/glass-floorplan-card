@@ -201,11 +201,12 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.on.dk .ring circle, .dev.on.dk .ring circle { stroke: rgba(255, 255, 255, .5); }
 .dev .ring circle { stroke: rgba(255, 255, 255, .78); }
 .dev.on .ring circle { stroke: rgba(10, 24, 60, .45); }
-.lamp > .ic, .dev > .ic, .dev > ha-icon, .dev > ha-state-icon { position: relative; font-size: calc(var(--ls) * .48); stroke-width: 1.95; transition: color .3s ease; pointer-events: none; }
+.lamp > .ic, .lamp > ha-icon, .dev > .ic, .dev > ha-icon, .dev > ha-state-icon { position: relative; font-size: calc(var(--ls) * .48); stroke-width: 1.95; transition: color .3s ease; pointer-events: none; }
 .dev > .ic { font-size: calc(var(--ls) * .46); }
-.dev > ha-icon, .dev > ha-state-icon { --mdc-icon-size: calc(var(--ls) * .5); }
+.lamp > ha-icon, .dev > ha-icon, .dev > ha-state-icon { --mdc-icon-size: calc(var(--ls) * .5); }
 .lamp.on > .ic { --ip: currentColor; color: rgba(44, 30, 2, .9); }
-.lamp.on.dk > .ic { color: #fff; }
+.lamp.on > ha-icon { color: rgba(44, 30, 2, .9); }
+.lamp.on.dk > .ic, .lamp.on.dk > ha-icon { color: #fff; }
 .dev.on > .ic { --ip: currentColor; color: rgba(10, 24, 60, .88); }
 .dev.on > ha-icon, .dev.on > ha-state-icon { color: rgba(10, 24, 60, .88); }
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
