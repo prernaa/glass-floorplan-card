@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.3';
+const VERSION = '0.6.3-prerna.4';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -22,6 +22,14 @@ const domainOf = (eid) => String(eid || '').split('.')[0];
 const isTime = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s);
 const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+/* a device or entity with the Home Assistant label "hidden_floor_plan" (label id, or a name like "Hidden floor plan")
+ * never comes onto the plan by itself and is not offered by "Add all" – it can still be placed by hand */
+const PLAN_HIDE_LABEL = 'hidden_floor_plan';
+function planHidden(h, id) {
+  const reg = h?.entities?.[id];
+  if (!reg) return false;
+  return [...(reg.labels || []), ...(h.devices?.[reg.device_id]?.labels || [])].some((l) => slug(l) === PLAN_HIDE_LABEL);
+}
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 /* Display colour of a lamp: whites as gold → cool white, coloured light in its colour */
@@ -1294,7 +1302,7 @@ function fxHass(h, fx, cache) {
 /* ---------------------------------------------------------------- Lights that come onto the plan by themselves
  * A light added to Home Assistant shows up in the room of its area without opening the editor. Only lights that are on
  * none of the floors yet: whatever is placed stays as it is, and a light removed in the editor (`auto_lights_off`) stays
- * away. No groups, hidden or diagnostic lights. Nothing is written to the configuration – placing the light in the editor
+ * away. No groups, hidden or diagnostic lights, none labelled hidden_floor_plan. Nothing is written to the configuration – placing the light in the editor
  * fixes its position. `auto_lights: false` switches this off. */
 function autoLightsFor(cfg, floorCfg, hass) {
   const h = hass;
@@ -1317,7 +1325,7 @@ function autoLightsFor(cfg, floorCfg, hass) {
     if (domainOf(id) !== 'light' || isFx(id) || known.has(id)) continue;
     const st = h.states[id], reg = h.entities[id];
     // groups: Home Assistant's own list their members, Hue rooms and zones say so
-    if (!reg || reg.hidden || reg.entity_category || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
+    if (!reg || reg.hidden || reg.entity_category || planHidden(h, id) || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
     const area = reg.area_id || h.devices?.[reg.device_id]?.area_id;
     const room = area && rooms.find((r) => r.area === area);
     if (!room) continue;
@@ -10312,6 +10320,7 @@ Object.assign(GfcEditor.prototype, {
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
     const st = this._hs()?.states?.[id], d = domainOf(id), dc = st?.attributes?.device_class;
+    if (planHidden(this._hs(), id)) return false;
     if (['light', 'climate', 'cover', 'media_player', 'fan', 'lock', 'vacuum'].includes(d)) return !(this._hs()?.entities?.[id]?.hidden) && !Array.isArray(st?.attributes?.entity_id);
     return d === 'sensor' && (dc === 'temperature') && !this._hs()?.entities?.[id]?.entity_category;
   },
@@ -11069,7 +11078,7 @@ function exampleConfig(lang = 'en') {
  * temperature sensors – no groups, hidden or diagnostic entities */
 function autoDevice(h, id) {
   const st = h.states?.[id], d = domainOf(id), reg = h.entities?.[id];
-  if (!st || reg?.hidden || reg?.entity_category) return false;
+  if (!st || reg?.hidden || reg?.entity_category || planHidden(h, id)) return false;
   if (d === 'vacuum') return reg?.platform === 'roborock';
   if (['light', 'climate', 'cover', 'media_player'].includes(d)) return !Array.isArray(st.attributes?.entity_id);
   return d === 'sensor' && st.attributes?.device_class === 'temperature';
@@ -11079,7 +11088,7 @@ function autoDevice(h, id) {
  * "opening" is also what some relays call their switch input – such a one needs a name that says window, door or contact. */
 function autoContact(h, id) {
   const st = h.states?.[id], reg = h.entities?.[id];
-  if (!st || reg?.hidden || reg?.entity_category || !openingSensor(id, st)) return false;
+  if (!st || reg?.hidden || reg?.entity_category || planHidden(h, id) || !openingSensor(id, st)) return false;
   return st.attributes?.device_class !== 'opening' || /window|fenster|door|t(ü|ue)r|contact|kontakt|magnet/.test(`${id} ${st.attributes?.friendly_name || ''}`.toLowerCase());
 }
 

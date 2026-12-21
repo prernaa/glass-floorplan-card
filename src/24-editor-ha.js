@@ -4,7 +4,7 @@
  * temperature sensors – no groups, hidden or diagnostic entities */
 function autoDevice(h, id) {
   const st = h.states?.[id], d = domainOf(id), reg = h.entities?.[id];
-  if (!st || reg?.hidden || reg?.entity_category) return false;
+  if (!st || reg?.hidden || reg?.entity_category || planHidden(h, id)) return false;
   if (d === 'vacuum') return reg?.platform === 'roborock';
   if (['light', 'climate', 'cover', 'media_player'].includes(d)) return !Array.isArray(st.attributes?.entity_id);
   return d === 'sensor' && st.attributes?.device_class === 'temperature';
@@ -14,7 +14,7 @@ function autoDevice(h, id) {
  * "opening" is also what some relays call their switch input – such a one needs a name that says window, door or contact. */
 function autoContact(h, id) {
   const st = h.states?.[id], reg = h.entities?.[id];
-  if (!st || reg?.hidden || reg?.entity_category || !openingSensor(id, st)) return false;
+  if (!st || reg?.hidden || reg?.entity_category || planHidden(h, id) || !openingSensor(id, st)) return false;
   return st.attributes?.device_class !== 'opening' || /window|fenster|door|t(ü|ue)r|contact|kontakt|magnet/.test(`${id} ${st.attributes?.friendly_name || ''}`.toLowerCase());
 }
 

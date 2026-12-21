@@ -391,6 +391,7 @@ Object.assign(GfcEditor.prototype, {
   /* lights, climate, covers, media … – not helpers, groups of sensors etc. */
   _isPlaceable(id) {
     const st = this._hs()?.states?.[id], d = domainOf(id), dc = st?.attributes?.device_class;
+    if (planHidden(this._hs(), id)) return false;
     if (['light', 'climate', 'cover', 'media_player', 'fan', 'lock', 'vacuum'].includes(d)) return !(this._hs()?.entities?.[id]?.hidden) && !Array.isArray(st?.attributes?.entity_id);
     return d === 'sensor' && (dc === 'temperature') && !this._hs()?.entities?.[id]?.entity_category;
   },
