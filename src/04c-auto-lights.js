@@ -2,7 +2,7 @@
 /* ---------------------------------------------------------------- Lights that come onto the plan by themselves
  * A light added to Home Assistant shows up in the room of its area without opening the editor. Only lights that are on
  * none of the floors yet: whatever is placed stays as it is, and a light removed in the editor (`auto_lights_off`) stays
- * away. No groups, hidden or diagnostic lights. Nothing is written to the configuration – placing the light in the editor
+ * away. No groups, hidden or diagnostic lights, none labelled hidden_floor_plan. Nothing is written to the configuration – placing the light in the editor
  * fixes its position. `auto_lights: false` switches this off. */
 function autoLightsFor(cfg, floorCfg, hass) {
   const h = hass;
@@ -25,7 +25,7 @@ function autoLightsFor(cfg, floorCfg, hass) {
     if (domainOf(id) !== 'light' || isFx(id) || known.has(id)) continue;
     const st = h.states[id], reg = h.entities[id];
     // groups: Home Assistant's own list their members, Hue rooms and zones say so
-    if (!reg || reg.hidden || reg.entity_category || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
+    if (!reg || reg.hidden || reg.entity_category || planHidden(h, id) || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
     const area = reg.area_id || h.devices?.[reg.device_id]?.area_id;
     const room = area && rooms.find((r) => r.area === area);
     if (!room) continue;

@@ -21,6 +21,14 @@ const domainOf = (eid) => String(eid || '').split('.')[0];
 const isTime = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s);
 const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+/* a device or entity with the Home Assistant label "hidden_floor_plan" (label id, or a name like "Hidden floor plan")
+ * never comes onto the plan by itself and is not offered by "Add all" – it can still be placed by hand */
+const PLAN_HIDE_LABEL = 'hidden_floor_plan';
+function planHidden(h, id) {
+  const reg = h?.entities?.[id];
+  if (!reg) return false;
+  return [...(reg.labels || []), ...(h.devices?.[reg.device_id]?.labels || [])].some((l) => slug(l) === PLAN_HIDE_LABEL);
+}
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 /* Display colour of a lamp: whites as gold → cool white, coloured light in its colour */
