@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.2';
+const VERSION = '0.6.3-prerna.3';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -719,7 +719,7 @@ function rotateModel(M, dir) {
  * devices, template picture) and may also carry its own tile positions, phone settings, door opener or vacuum; whatever
  * a floor does not set comes from the top of the configuration (layers, tiles, weather … are shared by all floors).
  * `floor_id` links a floor to a Home Assistant floor (the editor then offers only that floor's areas). */
-const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'underlay'];
+const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'auto_lights_off', 'underlay'];
 const FLOOR_OWN_KEYS = [...FLOOR_PLAN_KEYS, 'scale', 'widgets', 'mobile', 'door', 'vacuum'];
 const FLOOR_META = ['id', 'name', 'icon', 'floor_id'];
 /* a front door opener or vacuum set for the whole card belongs to the first floor only */
@@ -1288,6 +1288,49 @@ function fxHass(h, fx, cache) {
     return tg !== undefined ? h.callService(d, s, dt, tg, ...rest) : h.callService(d, s, dt);
   };
   return w;
+}
+
+
+/* ---------------------------------------------------------------- Lights that come onto the plan by themselves
+ * A light added to Home Assistant shows up in the room of its area without opening the editor. Only lights that are on
+ * none of the floors yet: whatever is placed stays as it is, and a light removed in the editor (`auto_lights_off`) stays
+ * away. No groups, hidden or diagnostic lights. Nothing is written to the configuration – placing the light in the editor
+ * fixes its position. `auto_lights: false` switches this off. */
+function autoLightsFor(cfg, floorCfg, hass) {
+  const h = hass;
+  if (cfg?.auto_lights === false || !h?.entities || !h.states) return [];
+  const rooms = (Array.isArray(floorCfg?.rooms) ? floorCfg.rooms : []).filter((r) => r?.area && normRect(r.rect));
+  if (!rooms.length) return [];
+  const plans = [cfg, ...(Array.isArray(cfg.floors) ? cfg.floors : [])].filter((f) => f && typeof f === 'object');
+  const known = new Set();
+  for (const f of plans) {
+    for (const e of Array.isArray(f.entities) ? f.entities : []) {
+      const id = typeof e === 'string' ? e : e?.entity;
+      if (id) known.add(id);
+      for (const m of fxMembers(e) || []) known.add(m);
+    }
+    for (const id of [].concat(f.auto_lights_off || [])) known.add(id);
+  }
+  const taken = (Array.isArray(floorCfg.entities) ? floorCfg.entities : []).map((e) => normPt(e?.at)).filter(Boolean);
+  const out = [];
+  for (const id of Object.keys(h.states).sort()) {
+    if (domainOf(id) !== 'light' || isFx(id) || known.has(id)) continue;
+    const st = h.states[id], reg = h.entities[id];
+    // groups: Home Assistant's own list their members, Hue rooms and zones say so
+    if (!reg || reg.hidden || reg.entity_category || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
+    const area = reg.area_id || h.devices?.[reg.device_id]?.area_id;
+    const room = area && rooms.find((r) => r.area === area);
+    if (!room) continue;
+    const at = freeSpot(normRect(room.rect), taken);
+    taken.push(at);
+    out.push({ entity: id, at, icon: guessLampIcon(id, st) });
+  }
+  return out;
+}
+/* the configuration of one floor with those lights added (never changes the original) */
+function withAutoLights(cfg, floorCfg, hass) {
+  const add = autoLightsFor(cfg, floorCfg, hass);
+  return add.length ? { ...floorCfg, entities: [...(Array.isArray(floorCfg.entities) ? floorCfg.entities : []), ...add] } : floorCfg;
 }
 
 /* ================================================================== Styles (everything scales with --u = px per design unit) */
@@ -2254,7 +2297,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._hass = this._wrapHass(hass);
     this._useLang();
     if (!this._built) this._build();
-    else if (first) this._rebuild();
+    else if (first || this._autoLightsNew()) this._rebuild();
     if (!this._fcSub) this._subscribeForecast();
     this._loadLabels();
     this._applyTheme();
@@ -2262,6 +2305,16 @@ class GlassFloorplanCard extends HTMLElement {
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._raw || this._hass; }
+  /* lights added to, moved in or removed from Home Assistant: draw the plan again (see 04c-auto-lights). Looked at only
+   * when the registries or the number of states changed, not on every state change. */
+  _autoLightsKey(list) { return list.map((e) => `${e.entity}@${e.at}`).join('|'); }
+  _autoLightsNew() {
+    if (this._ev) return false;
+    const h = this._hass, was = this._autoSeen, n = Object.keys(h?.states || {}).length;
+    this._autoSeen = { e: h?.entities, d: h?.devices, n };
+    if (was && was.e === h?.entities && was.d === h?.devices && was.n === n) return false;
+    return this._autoLightsKey(autoLightsFor(this._config, configForFloor(this._config, this._floor), h)) !== this._autoKey;
+  }
   /* the fixtures (several bulbs as one lamp) as virtual lights – see 04b-fixtures */
   _wrapHass(h) {
     if (this._fxCfg !== this._config) { this._fxCfg = this._config; this._fx = fixturesOf(this._config); this._fxCache = new Map(); }
@@ -2347,7 +2400,10 @@ class GlassFloorplanCard extends HTMLElement {
     // several floors: the plan of the chosen one (the viewer's choice is kept in this browser)
     const fl = this._floors = floorList(this._config);
     if (fl.length && !fl.some((f) => f.id === this._floor)) this._floor = fl[0].id;
-    const M = this._M = buildModel(configForFloor(this._config, this._floor), this._hass, { mobile: this._m });
+    // lights new in Home Assistant come along by themselves (not in the editor: it shows the plan as it is saved)
+    const fc = configForFloor(this._config, this._floor), full = this._ev ? fc : withAutoLights(this._config, fc, this._hass);
+    this._autoKey = this._autoLightsKey(full === fc ? [] : full.entities.slice((fc.entities || []).length));
+    const M = this._M = buildModel(full, this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     // the editor needs the plan: a card with nothing but departures gets a plain layer to show it
@@ -9298,6 +9354,11 @@ class GfcEditor extends HTMLElement {
     const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
     this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
   }
+  /* a light taken off the plan stays away: the card would add it again by itself */
+  _autoOff(ids) {
+    const c = this._c, l = ids.filter((id) => domainOf(id) === 'light');
+    if (l.length) c.auto_lights_off = [...new Set([...(c.auto_lights_off || []), ...l])];
+  }
   _deleteSel() {
     const s = this._s, c = this._c;
     if (!s) return;
@@ -9306,8 +9367,9 @@ class GfcEditor extends HTMLElement {
       else if (s.t === 'furn') c.rooms[s.r].furniture.splice(s.i, 1);
       else if (s.t === 'open') { if (s.k === 'entrance') delete c.entrance; else c[OPEN_KINDS[s.k].key].splice(s.i, 1); }
       else if (s.t === 'ent') {
-        const eid = c.entities[s.i].entity;
+        const eid = c.entities[s.i].entity, off = fxMembers(c.entities[s.i]) || [eid];
         c.entities.splice(s.i, 1);
+        this._autoOff(off);
         for (const L of c.layers || []) if (L && typeof L === 'object' && Array.isArray(L.entities)) L.entities = L.entities.filter((x) => x !== eid);
       } else if (s.t === 'door') delete c.door.at;
       else if (s.t === 'dock') delete c.vacuum.dock;

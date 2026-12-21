@@ -67,6 +67,10 @@ rooms:
 
 In the editor, Shift-click (or ⌘ / Ctrl-click) rooms to select several; on a touch screen use *Select several rooms* in the Rooms list or a room's settings, then tap the rooms. Drag one of them, or use the arrow keys (Shift for larger steps), to move them all – with their devices, furniture, windows on their outer walls and the front door. *Done* or Escape ends it.
 
+## Lights added to Home Assistant later
+
+A light that is new in Home Assistant shows up on the plan by itself, in a free spot of the room linked to its area. It does not have to be placed in the editor, and nothing is written to the configuration. Drag it from the list in the editor to fix its position. Only lights that are on none of the floors yet are added, and no groups (Hue rooms and zones included), hidden or diagnostic lights. A light you delete in the editor stays away (`auto_lights_off` on its floor). `auto_lights: false` on the card switches all this off.
+
 ## Fixtures: several bulbs as one lamp
 
 A ceiling light with three smart bulbs can be one button on the plan. In the editor, Shift-click (or ⌘ / Ctrl-click) the bulbs on the plan, or select one bulb and use *Merge with other bulbs* on a touch screen, then click **Merge into one fixture**. The first bulb keeps its place (moved to the middle of them all) and its settings. **Split into single bulbs** in its settings puts them back; *Add bulbs* and the ✕ on a bulb change it.

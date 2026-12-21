@@ -287,7 +287,7 @@ function rotateModel(M, dir) {
  * devices, template picture) and may also carry its own tile positions, phone settings, door opener or vacuum; whatever
  * a floor does not set comes from the top of the configuration (layers, tiles, weather … are shared by all floors).
  * `floor_id` links a floor to a Home Assistant floor (the editor then offers only that floor's areas). */
-const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'underlay'];
+const FLOOR_PLAN_KEYS = ['rooms', 'windows', 'doors', 'entrance', 'entities', 'auto_lights_off', 'underlay'];
 const FLOOR_OWN_KEYS = [...FLOOR_PLAN_KEYS, 'scale', 'widgets', 'mobile', 'door', 'vacuum'];
 const FLOOR_META = ['id', 'name', 'icon', 'floor_id'];
 /* a front door opener or vacuum set for the whole card belongs to the first floor only */

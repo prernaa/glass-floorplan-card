@@ -1211,6 +1211,11 @@ class GfcEditor extends HTMLElement {
     const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
     this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
   }
+  /* a light taken off the plan stays away: the card would add it again by itself */
+  _autoOff(ids) {
+    const c = this._c, l = ids.filter((id) => domainOf(id) === 'light');
+    if (l.length) c.auto_lights_off = [...new Set([...(c.auto_lights_off || []), ...l])];
+  }
   _deleteSel() {
     const s = this._s, c = this._c;
     if (!s) return;
@@ -1219,8 +1224,9 @@ class GfcEditor extends HTMLElement {
       else if (s.t === 'furn') c.rooms[s.r].furniture.splice(s.i, 1);
       else if (s.t === 'open') { if (s.k === 'entrance') delete c.entrance; else c[OPEN_KINDS[s.k].key].splice(s.i, 1); }
       else if (s.t === 'ent') {
-        const eid = c.entities[s.i].entity;
+        const eid = c.entities[s.i].entity, off = fxMembers(c.entities[s.i]) || [eid];
         c.entities.splice(s.i, 1);
+        this._autoOff(off);
         for (const L of c.layers || []) if (L && typeof L === 'object' && Array.isArray(L.entities)) L.entities = L.entities.filter((x) => x !== eid);
       } else if (s.t === 'door') delete c.door.at;
       else if (s.t === 'dock') delete c.vacuum.dock;

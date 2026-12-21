@@ -118,7 +118,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._hass = this._wrapHass(hass);
     this._useLang();
     if (!this._built) this._build();
-    else if (first) this._rebuild();
+    else if (first || this._autoLightsNew()) this._rebuild();
     if (!this._fcSub) this._subscribeForecast();
     this._loadLabels();
     this._applyTheme();
@@ -126,6 +126,16 @@ class GlassFloorplanCard extends HTMLElement {
     this._haCards?.forEach((c) => { c.hass = hass; });
   }
   get hass() { return this._raw || this._hass; }
+  /* lights added to, moved in or removed from Home Assistant: draw the plan again (see 04c-auto-lights). Looked at only
+   * when the registries or the number of states changed, not on every state change. */
+  _autoLightsKey(list) { return list.map((e) => `${e.entity}@${e.at}`).join('|'); }
+  _autoLightsNew() {
+    if (this._ev) return false;
+    const h = this._hass, was = this._autoSeen, n = Object.keys(h?.states || {}).length;
+    this._autoSeen = { e: h?.entities, d: h?.devices, n };
+    if (was && was.e === h?.entities && was.d === h?.devices && was.n === n) return false;
+    return this._autoLightsKey(autoLightsFor(this._config, configForFloor(this._config, this._floor), h)) !== this._autoKey;
+  }
   /* the fixtures (several bulbs as one lamp) as virtual lights – see 04b-fixtures */
   _wrapHass(h) {
     if (this._fxCfg !== this._config) { this._fxCfg = this._config; this._fx = fixturesOf(this._config); this._fxCache = new Map(); }
@@ -211,7 +221,10 @@ class GlassFloorplanCard extends HTMLElement {
     // several floors: the plan of the chosen one (the viewer's choice is kept in this browser)
     const fl = this._floors = floorList(this._config);
     if (fl.length && !fl.some((f) => f.id === this._floor)) this._floor = fl[0].id;
-    const M = this._M = buildModel(configForFloor(this._config, this._floor), this._hass, { mobile: this._m });
+    // lights new in Home Assistant come along by themselves (not in the editor: it shows the plan as it is saved)
+    const fc = configForFloor(this._config, this._floor), full = this._ev ? fc : withAutoLights(this._config, fc, this._hass);
+    this._autoKey = this._autoLightsKey(full === fc ? [] : full.entities.slice((fc.entities || []).length));
+    const M = this._M = buildModel(full, this._hass, { mobile: this._m });
     if (this._ev?.stage) M.stage = { ...this._ev.stage };
     if (this._ev?.tab && M.layers.some((l) => l.id === this._ev.tab)) this._tab = this._ev.tab;
     // the editor needs the plan: a card with nothing but departures gets a plain layer to show it

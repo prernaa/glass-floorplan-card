@@ -27,6 +27,7 @@ python3 tools/build.py 0.2.0    # with a version
 |---|---|
 | `src/01-util.js` … `03-icons.js` | helpers, texts (en/de), glass icons |
 | `src/04-model.js` | config → geometry, layers, automatic tile layout, room graph for the robot |
+| `src/04c-auto-lights.js` | lights new in Home Assistant that come onto the plan by themselves |
 | `src/05-styles.js` | all styles (everything scales with `--u`) |
 | `src/06-card.js` … `12-mobile.js` | card, pop-ups, climate, covers, other devices, vacuum, phone layout |
 | `src/20-…27-editor*.js` | floor plan editor, room detection, card editor for Home Assistant, import, actions and own tiles |
