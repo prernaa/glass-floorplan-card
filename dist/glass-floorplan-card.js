@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.5';
+const VERSION = '0.6.3-prerna.6';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -639,6 +639,8 @@ const center = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
  * A room is `rect`, plus `parts` – more rectangles that belong to it. The outline of all of them: the covered cells
  * of a grid through their edges, the border traced clockwise (screen coordinates, the room on the right). */
 const inShape = (r, pt, m = 0) => r.parts.some((q) => inRect(q, pt, m));
+/* a room as the editor keeps it ({ rect, parts }): is the point in any of its rectangles */
+const inRoomCfg = (r, pt, m = 0) => !!pt && [r.rect, ...(r.parts || [])].some((q) => q && inRect(q, pt, m));
 const shapeDist = (r, pt) => Math.min(...r.parts.map((q) => rectDist(q, pt)));
 function shapeOutline(rects) {
   const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);
@@ -1524,9 +1526,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: min(max(34px, calc(52 * var(--u))), var(--lmax, 9999px)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u) * var(--mk, 1))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.dev { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -1560,10 +1562,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: min(max(34px, calc(50 * var(--u))), var(--lmax, 9999px)); }
+.dev.val { --ls: max(34px, calc(50 * var(--u) * var(--mk, 1))); }
 .dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.dev.val.sens { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
 .dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
@@ -2577,21 +2579,9 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
-  /* a button never grows past its room (a little over half its shorter side) nor into the next button in the same room */
-  _markerMax(e) {
-    const M = this._M, r = M?.byRoom?.[e.room];
-    if (!r || !e.at) return '';
-    const q = r.parts.find((x) => inRect(x, e.at)) || r.r;
-    let cm = 0.6 * Math.min(q[2] - q[0], q[3] - q[1]);
-    for (const o of M.ents) {
-      if (o === e || !o.at || o.room !== e.room || o.plan === false || o.win) continue;
-      cm = Math.min(cm, 0.94 * Math.hypot(o.at[0] - e.at[0], o.at[1] - e.at[1]));
-    }
-    return `;--lmax:max(22px, calc(${(cm / M.D).toFixed(2)} * var(--u)))`;
-  }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._markerMax(e)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -2740,29 +2730,39 @@ class GlassFloorplanCard extends HTMLElement {
     }
   }
 
-  /* Markers of one layer must not cover each other or a room name: overlapping ones are pushed apart
-   * (a few relaxation steps, each marker stays in its room and close to its spot). Positions in the config stay. */
+  /* All buttons of a layer on a floor have one size: as large as they can be without two of them covering each other
+   * or growing past a room (never below 60 % of their full size). Each one stays exactly where it was put – only buttons
+   * that would still overlap (the smallest size on a small screen) are pushed apart a little, staying in their room. */
   _declutter() {
     const M = this._M, sr = this._stage?.getBoundingClientRect();
     if (!sr?.width || !this._pu) return;
-    // (shown scaled in the floor plan editor: measured boxes are converted back)
-    const S = M.stage, pu = this._pu, g = 13 * this._u, sc = sr.width / (S.w * pu) || 1;
+    const S = M.stage, pu = this._pu, D = M.D, g = 13 * this._u;
     const items = [];
     for (const [eid, el] of Object.entries(this._mk)) {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
-      const x0 = (e.at[0] - S.x) * pu, y0 = (e.at[1] - S.y) * pu;
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
-      const rm = M.byRoom[e.room]?.r;
-      items.push({ el, e, x0, y0, x: x0, y: y0, r: el.offsetWidth / 2 + 2, room: rm && [(rm[0] - S.x) * pu + g / 2, (rm[1] - S.y) * pu + g / 2, (rm[2] - S.x) * pu - g / 2, (rm[3] - S.y) * pu - g / 2] });
+      const rm = M.byRoom[e.room], cl = el.classList;
+      // full size in cm (as in the styles: 52, 50 or 44 × --u)
+      const cm = (cl.contains('lamp') ? 52 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
+      items.push({ el, e, cm, part: rm && (rm.parts.find((q) => inRect(q, e.at)) || rm.r), room: rm && [(rm.r[0] - S.x) * pu + g / 2, (rm.r[1] - S.y) * pu + g / 2, (rm.r[2] - S.x) * pu - g / 2, (rm.r[3] - S.y) * pu - g / 2] });
     }
-    const boxes = [];
-    for (const el of this.shadowRoot.querySelectorAll('.rl b, .rl span')) {
-      if (!el.textContent) continue;
-      const rg = document.createRange();
-      rg.selectNodeContents(el);
-      const b = rg.getBoundingClientRect();
-      if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
+    let k = 1;
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      if (a.part) k = Math.min(k, (0.6 * Math.min(a.part[2] - a.part[0], a.part[3] - a.part[1])) / a.cm);
+      for (let j = i + 1; j < items.length; j++) {
+        const b = items[j], d = Math.hypot(a.e.at[0] - b.e.at[0], a.e.at[1] - b.e.at[1]);
+        k = Math.min(k, (0.94 * d) / ((a.cm + b.cm) / 2));
+      }
+    }
+    k = clamp(k, 0.6, 1);
+    for (const a of items) a.el.style.setProperty('--mk', k.toFixed(3));
+    // (shown scaled in the floor plan editor: measured sizes are converted back)
+    const sc = sr.width / (S.w * pu) || 1;
+    for (const a of items) {
+      a.x0 = a.x = (a.e.at[0] - S.x) * pu; a.y0 = a.y = (a.e.at[1] - S.y) * pu;
+      a.r = a.el.getBoundingClientRect().width / sc / 2 + 1;
     }
     for (let it = 0; it < 48; it++) {
       let moved = false;
@@ -2772,21 +2772,15 @@ class GlassFloorplanCard extends HTMLElement {
         const min = a.r + b.r;
         if (d >= min) continue;
         if (d < 0.01) { dx = j % 2 ? 1 : -1; dy = 0.3; d = Math.hypot(dx, dy); }
-        const k = (min - d) / 2 / d;
-        a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k;
-        moved = true;
-      }
-      for (const a of items) for (const [l, tp, r, bt] of boxes) {
-        const nx = clamp(a.x, l, r), ny = clamp(a.y, tp, bt), dx = a.x - nx, dy = a.y - ny, d = Math.hypot(dx, dy);
-        if (d >= a.r) continue;
-        if (d < 0.01) { const down = bt - a.y + a.r, right = r - a.x + a.r; if (down < right) a.y += down; else a.x += right; }
-        else { a.x += (dx / d) * (a.r - d); a.y += (dy / d) * (a.r - d); }
-        moved = true;
+        const f = (min - d) / 2 / d;
+        a.x -= dx * f; a.y -= dy * f; b.x += dx * f; b.y += dy * f;
+        a.pushed = b.pushed = moved = true;
       }
       for (const a of items) {
+        if (!a.pushed) continue;
         const lim = a.r * 2.4, vx = a.x - a.x0, vy = a.y - a.y0, v = Math.hypot(vx, vy);
         if (v > lim) { a.x = a.x0 + (vx / v) * lim; a.y = a.y0 + (vy / v) * lim; }
-        // stay inside the room
+        // a pushed button stays inside its room
         if (a.room) { const m = a.r * 0.92; a.x = clamp(a.x, a.room[0] + m, Math.max(a.room[0] + m, a.room[2] - m)); a.y = clamp(a.y, a.room[1] + m, Math.max(a.room[1] + m, a.room[3] - m)); }
       }
       if (!moved) break;
@@ -3290,7 +3284,8 @@ class GlassFloorplanCard extends HTMLElement {
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
-        if (lit.length) s = onL.length ? t('nOn', onL.length) : t('off');
+        // `room_light_status: false` hides it – the buttons glow when on anyway
+        if (lit.length && this._config.room_light_status !== false) s = onL.length ? t('nOn', onL.length) : t('off');
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
       el.querySelector('.rl span').textContent = s;
     }
@@ -5471,9 +5466,9 @@ const STYLES_M = `
 .root[data-type="cover"] .dev.cov:not(.on) .disc { background: rgba(255, 255, 255, .08); }
 
 /* ---------------------------------------------------------------- phone */
-.m .lamp { --ls: min(max(32px, calc(52 * var(--u))), var(--lmax, 9999px)); }
-.m .dev { --ls: min(max(27px, calc(44 * var(--u))), var(--lmax, 9999px)); }
-.m .dev.val { --ls: min(max(31px, calc(50 * var(--u))), var(--lmax, 9999px)); }
+.m .lamp { --ls: max(32px, calc(52 * var(--u) * var(--mk, 1))); }
+.m .dev { --ls: max(27px, calc(44 * var(--u) * var(--mk, 1))); }
+.m .dev.val { --ls: max(31px, calc(50 * var(--u) * var(--mk, 1))); }
 .m .dev.val .vt { font-size: 11px; }
 .m .rl { left: 9px; right: 5px; top: 8px; }
 .m .rl b { font-size: 12px; }
@@ -8854,7 +8849,7 @@ class GfcEditor extends HTMLElement {
       // a selected device without a button there (plan: false, another layer) is shown where it is
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
-      const out = !c.rooms.some((r) => inRect(r.rect, e.at));
+      const out = !c.rooms.some((r) => inRoomCfg(r, e.at));
       const fx = fxMembers(e);
       html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
@@ -8966,6 +8961,25 @@ class GfcEditor extends HTMLElement {
     return best != null ? { v: best, guide: true } : { v: Math.round(v / ED_GRID) * ED_GRID, guide: false };
   }
 
+  /* A button being dragged: the x and y it snaps to – the middle of another button shown in this layer, or the middle of
+   * the room (or of the room's rectangle) it is over. Within a few screen pixels; null where nothing is near. */
+  _mkSnap(p) {
+    const card = this._card, tol = 7 / this._z(), xs = [], ys = [], s = this._s;
+    this._c.entities.forEach((e, i) => {
+      if (!e.at || (s?.t === 'ent' && s.i === i) || this._fxSel?.has(i)) return;
+      const el = card?._mk?.[this._cid(e)];
+      if (!el || el.classList.contains('hid')) return;
+      xs.push(e.at[0]); ys.push(e.at[1]);
+    });
+    if (s?.t !== 'door' && this._c.door?.at && card?._mk?.__door && !card._mk.__door.classList.contains('hid')) { xs.push(this._c.door.at[0]); ys.push(this._c.door.at[1]); }
+    const r = this._c.rooms.find((x) => inRoomCfg(x, p));
+    if (r) for (const q of [r.rect, ...(r.parts || [])]) if (inRect(q, p)) { const [cx, cy] = center(q); xs.push(cx); ys.push(cy); }
+    if (r?.parts?.length) { const B = [r.rect, ...r.parts], cx = (Math.min(...B.map((q) => q[0])) + Math.max(...B.map((q) => q[2]))) / 2, cy = (Math.min(...B.map((q) => q[1])) + Math.max(...B.map((q) => q[3]))) / 2; xs.push(cx); ys.push(cy); }
+    const near = (v, list) => { let best = null, bd = tol; for (const q of list) { const dd = Math.abs(q - v); if (dd < bd) { bd = dd; best = q; } } return best; };
+    const x = near(p[0], xs), y = near(p[1], ys);
+    return x == null && y == null ? null : { x, y };
+  }
+
   /* walls under the pointer: nearest room edge (for windows, passages, the front door) */
   _wallAt(p) {
     const tol = 16 / this._z();
@@ -9049,9 +9063,9 @@ class GfcEditor extends HTMLElement {
       const onWall = (s) => { const q = normSeg(s); return q && ((segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1)); };
       const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
-        hints: this._hints.filter((x) => inRect(R, x.at)).map((x) => [x, [...x.at]]),
+        hints: this._hints.filter((x) => inR(x.at)).map((x) => [x, [...x.at]]),
         wins: this._c.windows.map((s, j) => (onWall(s) && !shared(normSeg(s)) ? [j, deep(s)] : null)).filter(Boolean),
-        door: this._c.door?.at && inRect(R, this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && inRect(R, this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
+        door: this._c.door?.at && inR(this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && inR(this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
         ent: this._c.entrance && onWall(this._c.entrance) ? deep(this._c.entrance) : null };
       return;
     }
@@ -9191,7 +9205,10 @@ class GfcEditor extends HTMLElement {
       else n = h ? [r0(s[0] + dx), s[1], r0(s[2] + dx), s[3]] : [s[0], r0(s[1] + dy), s[2], r0(s[3] + dy)];
       this._setOpening(this._s, n);
     } else if (d.mode === 'move-mk') {
-      const n = [r0(d.orig[0] + dx), r0(d.orig[1] + dy)];
+      // lines up with the other buttons and the middle of its room, as in a slide editor (⌥ / Alt: no snapping)
+      const raw = [d.orig[0] + dx, d.orig[1] + dy], sn = e.altKey ? null : this._mkSnap(raw);
+      const n = [r0(sn?.x ?? raw[0]), r0(sn?.y ?? raw[1])];
+      if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
@@ -9276,7 +9293,7 @@ class GfcEditor extends HTMLElement {
     const s = this._s;
     if (s?.t !== 'furn') return;
     const f = this._selObj(), F = normFurn(f), cpt = center(F.r);
-    const ri = this._c.rooms.findIndex((r) => inRect(r.rect, cpt));
+    const ri = this._c.rooms.findIndex((r) => inRoomCfg(r, cpt));
     if (ri < 0 || ri === s.r) return;
     this._c.rooms[s.r].furniture.splice(s.i, 1);
     (this._c.rooms[ri].furniture = this._c.rooms[ri].furniture || []).push(f);
@@ -9350,7 +9367,7 @@ class GfcEditor extends HTMLElement {
   _addFurniture(kind, at) {
     const def = FURN_KINDS[kind];
     const c = this._c;
-    let ri = at ? c.rooms.findIndex((r) => inRect(r.rect, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
+    let ri = at ? c.rooms.findIndex((r) => inRoomCfg(r, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
     if (ri < 0 && at) ri = c.rooms.map((r, i) => [rectDist(r.rect, at), i]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
     if (ri < 0) ri = 0;
     const room = c.rooms[ri];
@@ -9430,7 +9447,7 @@ class GfcEditor extends HTMLElement {
     const c = this._c, taken = c.entities.filter((e) => e.at).map((e) => e.at);
     for (const e of c.entities) {
       const a = e.at && this._areaOf(e.entity), own = a && areas.includes(a) ? c.rooms.filter((r) => r.area === a) : [];
-      const cur = own.length && c.rooms.find((r) => inRect(r.rect, e.at));
+      const cur = own.length && c.rooms.find((r) => inRoomCfg(r, e.at));
       if (!cur?.area || cur.area === a) continue;
       e.at = freeSpot(own[0].rect, taken);
       taken.push(e.at);
@@ -9556,7 +9573,7 @@ class GfcEditor extends HTMLElement {
    * are several, fitting names and lamp shapes decide. Used hints are gone. */
   _matchHints(rooms, ids) {
     const out = new Map(), h = this._hs() || {};
-    const hs = this._hints.filter((x) => rooms.some((r) => inRect(r.rect, x.at)));
+    const hs = this._hints.filter((x) => rooms.some((r) => inRoomCfg(r, x.at)));
     if (!hs.length) return out;
     const pairs = [];
     for (const id of ids) {
@@ -10028,7 +10045,7 @@ Object.assign(GfcEditor.prototype, {
   /* ---------------------------------------------------------------- small UI builders */
   _el(html, cls = '') { return mk('div', cls, html); },
   /* while something is dragged from a list: the room under the pointer lights up */
-  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => inRect(r.rect, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
+  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => inRoomCfg(r, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
   _fieldEl(label, ctl, row) {
     const f = mk('div', `efield${row ? ' row' : ''}`, label ? `<label>${esc(label)}</label>` : '');
     f.append(ctl);
@@ -10244,7 +10261,7 @@ Object.assign(GfcEditor.prototype, {
       const b = mk('button', `echip area${done ? ' done' : ''}${!a.n && !done ? ' empty' : ''}`, `${icon(done ? 'check' : 'grip')}<span>${esc(a.name)}</span>${a.n ? `<small>${a.n}</small>` : ''}`);
       b.title = done ? t('ed_areaIn', a.rooms.join(', ')) : t('ed_areaDrag');
       this._dragFrom(b, (at) => {
-        const i = this._c.rooms.findIndex((r) => inRect(r.rect, at));
+        const i = this._c.rooms.findIndex((r) => inRoomCfg(r, at));
         if (i >= 0) this._assignArea(i, a.area_id); else this._toast(t('ed_areaDropRoom'));
       }, 'plan', false, {
         label: a.name,
@@ -11007,6 +11024,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
     I.append(this._fieldEl(t('ed_theme'), this._segEl([['dark', t('ed_theme_dark'), 'moon'], ['light', t('ed_theme_light'), 'sun'], ['auto', t('ed_auto')]], c.theme || 'dark', (v) => this._change(() => set('theme', v, 'dark')))));
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
+    I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
+    I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));
@@ -13055,6 +13074,21 @@ Object.assign(GfcEditor.prototype, {
     c.entities = c.entities.filter((e) => !(inRoom(e.at) && this._areaOf(e.entity) === old));
     return before - c.entities.length;
   },
+});
+
+/* ================================================================== Floor plan editor: lining buttons up, room status
+ * A dragged button snaps into line with the other buttons of the layer and with the middle of its room; guide lines
+ * show where (see _mkSnap in the editor). The line under room names on the Lights layer ("3 on" / "Off") can be hidden. */
+
+Object.assign(STR.en, {
+  ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
+  ed_roomLightStatus: 'Lights on / off under room names',
+  ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
+});
+Object.assign(STR.de, {
+  ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
+  ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
+  ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
 });
 
 /* ================================================================== Registration */
