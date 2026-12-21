@@ -389,21 +389,9 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
-  /* a button never grows past its room (a little over half its shorter side) nor into the next button in the same room */
-  _markerMax(e) {
-    const M = this._M, r = M?.byRoom?.[e.room];
-    if (!r || !e.at) return '';
-    const q = r.parts.find((x) => inRect(x, e.at)) || r.r;
-    let cm = 0.6 * Math.min(q[2] - q[0], q[3] - q[1]);
-    for (const o of M.ents) {
-      if (o === e || !o.at || o.room !== e.room || o.plan === false || o.win) continue;
-      cm = Math.min(cm, 0.94 * Math.hypot(o.at[0] - e.at[0], o.at[1] - e.at[1]));
-    }
-    return `;--lmax:max(22px, calc(${(cm / M.D).toFixed(2)} * var(--u)))`;
-  }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._markerMax(e)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -552,29 +540,39 @@ class GlassFloorplanCard extends HTMLElement {
     }
   }
 
-  /* Markers of one layer must not cover each other or a room name: overlapping ones are pushed apart
-   * (a few relaxation steps, each marker stays in its room and close to its spot). Positions in the config stay. */
+  /* All buttons of a layer on a floor have one size: as large as they can be without two of them covering each other
+   * or growing past a room (never below 60 % of their full size). Each one stays exactly where it was put – only buttons
+   * that would still overlap (the smallest size on a small screen) are pushed apart a little, staying in their room. */
   _declutter() {
     const M = this._M, sr = this._stage?.getBoundingClientRect();
     if (!sr?.width || !this._pu) return;
-    // (shown scaled in the floor plan editor: measured boxes are converted back)
-    const S = M.stage, pu = this._pu, g = 13 * this._u, sc = sr.width / (S.w * pu) || 1;
+    const S = M.stage, pu = this._pu, D = M.D, g = 13 * this._u;
     const items = [];
     for (const [eid, el] of Object.entries(this._mk)) {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
-      const x0 = (e.at[0] - S.x) * pu, y0 = (e.at[1] - S.y) * pu;
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
-      const rm = M.byRoom[e.room]?.r;
-      items.push({ el, e, x0, y0, x: x0, y: y0, r: el.offsetWidth / 2 + 2, room: rm && [(rm[0] - S.x) * pu + g / 2, (rm[1] - S.y) * pu + g / 2, (rm[2] - S.x) * pu - g / 2, (rm[3] - S.y) * pu - g / 2] });
+      const rm = M.byRoom[e.room], cl = el.classList;
+      // full size in cm (as in the styles: 52, 50 or 44 × --u)
+      const cm = (cl.contains('lamp') ? 52 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
+      items.push({ el, e, cm, part: rm && (rm.parts.find((q) => inRect(q, e.at)) || rm.r), room: rm && [(rm.r[0] - S.x) * pu + g / 2, (rm.r[1] - S.y) * pu + g / 2, (rm.r[2] - S.x) * pu - g / 2, (rm.r[3] - S.y) * pu - g / 2] });
     }
-    const boxes = [];
-    for (const el of this.shadowRoot.querySelectorAll('.rl b, .rl span')) {
-      if (!el.textContent) continue;
-      const rg = document.createRange();
-      rg.selectNodeContents(el);
-      const b = rg.getBoundingClientRect();
-      if (b.width) boxes.push([(b.left - sr.left) / sc - 3, (b.top - sr.top) / sc - 2, (b.right - sr.left) / sc + 3, (b.bottom - sr.top) / sc + 2]);
+    let k = 1;
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      if (a.part) k = Math.min(k, (0.6 * Math.min(a.part[2] - a.part[0], a.part[3] - a.part[1])) / a.cm);
+      for (let j = i + 1; j < items.length; j++) {
+        const b = items[j], d = Math.hypot(a.e.at[0] - b.e.at[0], a.e.at[1] - b.e.at[1]);
+        k = Math.min(k, (0.94 * d) / ((a.cm + b.cm) / 2));
+      }
+    }
+    k = clamp(k, 0.6, 1);
+    for (const a of items) a.el.style.setProperty('--mk', k.toFixed(3));
+    // (shown scaled in the floor plan editor: measured sizes are converted back)
+    const sc = sr.width / (S.w * pu) || 1;
+    for (const a of items) {
+      a.x0 = a.x = (a.e.at[0] - S.x) * pu; a.y0 = a.y = (a.e.at[1] - S.y) * pu;
+      a.r = a.el.getBoundingClientRect().width / sc / 2 + 1;
     }
     for (let it = 0; it < 48; it++) {
       let moved = false;
@@ -584,21 +582,15 @@ class GlassFloorplanCard extends HTMLElement {
         const min = a.r + b.r;
         if (d >= min) continue;
         if (d < 0.01) { dx = j % 2 ? 1 : -1; dy = 0.3; d = Math.hypot(dx, dy); }
-        const k = (min - d) / 2 / d;
-        a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k;
-        moved = true;
-      }
-      for (const a of items) for (const [l, tp, r, bt] of boxes) {
-        const nx = clamp(a.x, l, r), ny = clamp(a.y, tp, bt), dx = a.x - nx, dy = a.y - ny, d = Math.hypot(dx, dy);
-        if (d >= a.r) continue;
-        if (d < 0.01) { const down = bt - a.y + a.r, right = r - a.x + a.r; if (down < right) a.y += down; else a.x += right; }
-        else { a.x += (dx / d) * (a.r - d); a.y += (dy / d) * (a.r - d); }
-        moved = true;
+        const f = (min - d) / 2 / d;
+        a.x -= dx * f; a.y -= dy * f; b.x += dx * f; b.y += dy * f;
+        a.pushed = b.pushed = moved = true;
       }
       for (const a of items) {
+        if (!a.pushed) continue;
         const lim = a.r * 2.4, vx = a.x - a.x0, vy = a.y - a.y0, v = Math.hypot(vx, vy);
         if (v > lim) { a.x = a.x0 + (vx / v) * lim; a.y = a.y0 + (vy / v) * lim; }
-        // stay inside the room
+        // a pushed button stays inside its room
         if (a.room) { const m = a.r * 0.92; a.x = clamp(a.x, a.room[0] + m, Math.max(a.room[0] + m, a.room[2] - m)); a.y = clamp(a.y, a.room[1] + m, Math.max(a.room[1] + m, a.room[3] - m)); }
       }
       if (!moved) break;
@@ -1102,7 +1094,8 @@ class GlassFloorplanCard extends HTMLElement {
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
-        if (lit.length) s = onL.length ? t('nOn', onL.length) : t('off');
+        // `room_light_status: false` hides it – the buttons glow when on anyway
+        if (lit.length && this._config.room_light_status !== false) s = onL.length ? t('nOn', onL.length) : t('off');
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
       el.querySelector('.rl span').textContent = s;
     }

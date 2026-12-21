@@ -696,7 +696,7 @@ class GfcEditor extends HTMLElement {
       // a selected device without a button there (plan: false, another layer) is shown where it is
       const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
-      const out = !c.rooms.some((r) => inRect(r.rect, e.at));
+      const out = !c.rooms.some((r) => inRoomCfg(r, e.at));
       const fx = fxMembers(e);
       html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
@@ -808,6 +808,25 @@ class GfcEditor extends HTMLElement {
     return best != null ? { v: best, guide: true } : { v: Math.round(v / ED_GRID) * ED_GRID, guide: false };
   }
 
+  /* A button being dragged: the x and y it snaps to – the middle of another button shown in this layer, or the middle of
+   * the room (or of the room's rectangle) it is over. Within a few screen pixels; null where nothing is near. */
+  _mkSnap(p) {
+    const card = this._card, tol = 7 / this._z(), xs = [], ys = [], s = this._s;
+    this._c.entities.forEach((e, i) => {
+      if (!e.at || (s?.t === 'ent' && s.i === i) || this._fxSel?.has(i)) return;
+      const el = card?._mk?.[this._cid(e)];
+      if (!el || el.classList.contains('hid')) return;
+      xs.push(e.at[0]); ys.push(e.at[1]);
+    });
+    if (s?.t !== 'door' && this._c.door?.at && card?._mk?.__door && !card._mk.__door.classList.contains('hid')) { xs.push(this._c.door.at[0]); ys.push(this._c.door.at[1]); }
+    const r = this._c.rooms.find((x) => inRoomCfg(x, p));
+    if (r) for (const q of [r.rect, ...(r.parts || [])]) if (inRect(q, p)) { const [cx, cy] = center(q); xs.push(cx); ys.push(cy); }
+    if (r?.parts?.length) { const B = [r.rect, ...r.parts], cx = (Math.min(...B.map((q) => q[0])) + Math.max(...B.map((q) => q[2]))) / 2, cy = (Math.min(...B.map((q) => q[1])) + Math.max(...B.map((q) => q[3]))) / 2; xs.push(cx); ys.push(cy); }
+    const near = (v, list) => { let best = null, bd = tol; for (const q of list) { const dd = Math.abs(q - v); if (dd < bd) { bd = dd; best = q; } } return best; };
+    const x = near(p[0], xs), y = near(p[1], ys);
+    return x == null && y == null ? null : { x, y };
+  }
+
   /* walls under the pointer: nearest room edge (for windows, passages, the front door) */
   _wallAt(p) {
     const tol = 16 / this._z();
@@ -891,9 +910,9 @@ class GfcEditor extends HTMLElement {
       const onWall = (s) => { const q = normSeg(s); return q && ((segH(q) && (q[1] === R[1] || q[1] === R[3]) && q[0] >= R[0] - 1 && q[2] <= R[2] + 1) || (!segH(q) && (q[0] === R[0] || q[0] === R[2]) && q[1] >= R[1] - 1 && q[3] <= R[3] + 1)); };
       const shared = (s) => this._c.rooms.some((o, j) => j !== i && segDist(o.rect, [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2]) < 1);
       this._d = { ...base, mode: 'move-room', tap: true, i, orig: deep(this._c.rooms[i]), ents: ents.map((j) => [j, [...this._c.entities[j].at]]),
-        hints: this._hints.filter((x) => inRect(R, x.at)).map((x) => [x, [...x.at]]),
+        hints: this._hints.filter((x) => inR(x.at)).map((x) => [x, [...x.at]]),
         wins: this._c.windows.map((s, j) => (onWall(s) && !shared(normSeg(s)) ? [j, deep(s)] : null)).filter(Boolean),
-        door: this._c.door?.at && inRect(R, this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && inRect(R, this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
+        door: this._c.door?.at && inR(this._c.door.at) ? [...this._c.door.at] : null, dock: this._c.vacuum?.dock && inR(this._c.vacuum.dock) ? [...this._c.vacuum.dock] : null,
         ent: this._c.entrance && onWall(this._c.entrance) ? deep(this._c.entrance) : null };
       return;
     }
@@ -1033,7 +1052,10 @@ class GfcEditor extends HTMLElement {
       else n = h ? [r0(s[0] + dx), s[1], r0(s[2] + dx), s[3]] : [s[0], r0(s[1] + dy), s[2], r0(s[3] + dy)];
       this._setOpening(this._s, n);
     } else if (d.mode === 'move-mk') {
-      const n = [r0(d.orig[0] + dx), r0(d.orig[1] + dy)];
+      // lines up with the other buttons and the middle of its room, as in a slide editor (⌥ / Alt: no snapping)
+      const raw = [d.orig[0] + dx, d.orig[1] + dy], sn = e.altKey ? null : this._mkSnap(raw);
+      const n = [r0(sn?.x ?? raw[0]), r0(sn?.y ?? raw[1])];
+      if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
@@ -1118,7 +1140,7 @@ class GfcEditor extends HTMLElement {
     const s = this._s;
     if (s?.t !== 'furn') return;
     const f = this._selObj(), F = normFurn(f), cpt = center(F.r);
-    const ri = this._c.rooms.findIndex((r) => inRect(r.rect, cpt));
+    const ri = this._c.rooms.findIndex((r) => inRoomCfg(r, cpt));
     if (ri < 0 || ri === s.r) return;
     this._c.rooms[s.r].furniture.splice(s.i, 1);
     (this._c.rooms[ri].furniture = this._c.rooms[ri].furniture || []).push(f);
@@ -1192,7 +1214,7 @@ class GfcEditor extends HTMLElement {
   _addFurniture(kind, at) {
     const def = FURN_KINDS[kind];
     const c = this._c;
-    let ri = at ? c.rooms.findIndex((r) => inRect(r.rect, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
+    let ri = at ? c.rooms.findIndex((r) => inRoomCfg(r, at)) : this._s?.t === 'room' ? this._s.i : this._s?.t === 'furn' ? this._s.r : -1;
     if (ri < 0 && at) ri = c.rooms.map((r, i) => [rectDist(r.rect, at), i]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? -1;
     if (ri < 0) ri = 0;
     const room = c.rooms[ri];
@@ -1272,7 +1294,7 @@ class GfcEditor extends HTMLElement {
     const c = this._c, taken = c.entities.filter((e) => e.at).map((e) => e.at);
     for (const e of c.entities) {
       const a = e.at && this._areaOf(e.entity), own = a && areas.includes(a) ? c.rooms.filter((r) => r.area === a) : [];
-      const cur = own.length && c.rooms.find((r) => inRect(r.rect, e.at));
+      const cur = own.length && c.rooms.find((r) => inRoomCfg(r, e.at));
       if (!cur?.area || cur.area === a) continue;
       e.at = freeSpot(own[0].rect, taken);
       taken.push(e.at);
@@ -1398,7 +1420,7 @@ class GfcEditor extends HTMLElement {
    * are several, fitting names and lamp shapes decide. Used hints are gone. */
   _matchHints(rooms, ids) {
     const out = new Map(), h = this._hs() || {};
-    const hs = this._hints.filter((x) => rooms.some((r) => inRect(r.rect, x.at)));
+    const hs = this._hints.filter((x) => rooms.some((r) => inRoomCfg(r, x.at)));
     if (!hs.length) return out;
     const pairs = [];
     for (const id of ids) {

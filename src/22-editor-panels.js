@@ -92,7 +92,7 @@ Object.assign(GfcEditor.prototype, {
   /* ---------------------------------------------------------------- small UI builders */
   _el(html, cls = '') { return mk('div', cls, html); },
   /* while something is dragged from a list: the room under the pointer lights up */
-  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => inRect(r.rect, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
+  _hoverRoom(pt) { const i = pt ? this._c.rooms.findIndex((r) => inRoomCfg(r, pt)) : -1; const v = i >= 0 ? i : null; if (v !== this._dropRoom) { this._dropRoom = v; this._draw(); } },
   _fieldEl(label, ctl, row) {
     const f = mk('div', `efield${row ? ' row' : ''}`, label ? `<label>${esc(label)}</label>` : '');
     f.append(ctl);
@@ -308,7 +308,7 @@ Object.assign(GfcEditor.prototype, {
       const b = mk('button', `echip area${done ? ' done' : ''}${!a.n && !done ? ' empty' : ''}`, `${icon(done ? 'check' : 'grip')}<span>${esc(a.name)}</span>${a.n ? `<small>${a.n}</small>` : ''}`);
       b.title = done ? t('ed_areaIn', a.rooms.join(', ')) : t('ed_areaDrag');
       this._dragFrom(b, (at) => {
-        const i = this._c.rooms.findIndex((r) => inRect(r.rect, at));
+        const i = this._c.rooms.findIndex((r) => inRoomCfg(r, at));
         if (i >= 0) this._assignArea(i, a.area_id); else this._toast(t('ed_areaDropRoom'));
       }, 'plan', false, {
         label: a.name,
@@ -1047,6 +1047,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_language'), this._segEl([['auto', t('ed_auto')], ['en', 'English'], ['de', 'Deutsch']], c.language || 'auto', (v) => this._change(() => { set('language', v, 'auto'); this._useLang(); this._shell(); this._dlg.showModal(); requestAnimationFrame(() => { this._draw(); this._panel(); }); }))));
     I.append(this._fieldEl(t('ed_theme'), this._segEl([['dark', t('ed_theme_dark'), 'moon'], ['light', t('ed_theme_light'), 'sun'], ['auto', t('ed_auto')]], c.theme || 'dark', (v) => this._change(() => set('theme', v, 'dark')))));
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
+    I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
+    I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));

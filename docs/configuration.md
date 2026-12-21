@@ -218,6 +218,7 @@ tiles:                     # own tiles
     size: [1, 1]
 modes_label: Dashboard mode
 theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
+room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
 layer_card: false          # hides the layer card (Mode / All off); weather: false and indoor: false hide those tiles
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height) | width

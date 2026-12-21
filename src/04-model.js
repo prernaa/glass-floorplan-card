@@ -199,6 +199,8 @@ const center = (r) => [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
  * A room is `rect`, plus `parts` – more rectangles that belong to it. The outline of all of them: the covered cells
  * of a grid through their edges, the border traced clockwise (screen coordinates, the room on the right). */
 const inShape = (r, pt, m = 0) => r.parts.some((q) => inRect(q, pt, m));
+/* a room as the editor keeps it ({ rect, parts }): is the point in any of its rectangles */
+const inRoomCfg = (r, pt, m = 0) => !!pt && [r.rect, ...(r.parts || [])].some((q) => q && inRect(q, pt, m));
 const shapeDist = (r, pt) => Math.min(...r.parts.map((q) => rectDist(q, pt)));
 function shapeOutline(rects) {
   const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);

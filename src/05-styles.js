@@ -181,9 +181,9 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: min(max(34px, calc(52 * var(--u))), var(--lmax, 9999px)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u) * var(--mk, 1))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.dev { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -216,10 +216,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: min(max(34px, calc(50 * var(--u))), var(--lmax, 9999px)); }
+.dev.val { --ls: max(34px, calc(50 * var(--u) * var(--mk, 1))); }
 .dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: min(max(30px, calc(44 * var(--u))), var(--lmax, 9999px)); }
+.dev.val.sens { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
 .dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
