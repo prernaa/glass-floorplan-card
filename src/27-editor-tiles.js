@@ -321,6 +321,7 @@ Object.assign(GfcEditor.prototype, {
         grid.append(b);
       }
       I.append(this._fieldEl(t('ed_icon'), grid));
+      this._mdiField(I, x.icon, (v) => { if (v) x.icon = v; else delete x.icon; }, ents[0] ? this._hs()?.states?.[eidOf(ents[0])]?.attributes?.icon : null);
       this._actionsSection(I, x, eidOf(ents[0]), t('ed_tileActDefault'));
     } else this._cardField(I, x);
     // size in tiles
@@ -492,6 +493,7 @@ Object.assign(GfcEditor.prototype, {
       grid.append(btn);
     }
     I.append(this._fieldEl(t('ed_icon'), grid));
+    this._mdiField(I, b.icon, (v) => { if (v) b.icon = v; else delete b.icon; }, b.entity ? this._hs()?.states?.[b.entity]?.attributes?.icon : null);
     const d = domainOf(b.entity || ''), tap = TOGGLE_DOMAINS.includes(d) ? 'ed_dt_toggle' : PRESS_DOMAINS.includes(d) ? 'ed_dt_press' : d === 'cover' ? 'ed_dt_cover' : 'ed_dt_info';
     this._actionsSection(I, b, b.entity, b.entity ? t('ed_btnActDefault', t(tap)) : t('ed_btnActNone'));
     const rowB = mk('div', 'ebtns');
