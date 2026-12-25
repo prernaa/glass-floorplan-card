@@ -1073,6 +1073,8 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
+    I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
+    I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));
