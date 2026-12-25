@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.10';
+const VERSION = '0.6.3-prerna.11';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -1889,6 +1889,8 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 10px 28px rgba(0, 0, 0, .4);
   opacity: 0; transform: translate(-50%, calc(-100% - 8px)) scale(.9); transform-origin: 50% 100%; transition: opacity .14s ease, transform .3s var(--snap); }
 .tip.show { opacity: 1; transform: translate(-50%, calc(-100% - 12px)) scale(1); }
+.tip.under { transform: translate(-50%, 8px) scale(.9); transform-origin: 50% 0; }
+.tip.under.show { transform: translate(-50%, 12px) scale(1); }
 .tip.side { transform: translate(6px, -50%) scale(.9); transform-origin: 0 50%; }
 .tip.side.show { transform: translate(12px, -50%) scale(1); }
 .tip small { font-size: 12.5px; font-weight: 500; color: var(--t2); margin-left: 6px; font-variant-numeric: tabular-nums; }
@@ -3427,16 +3429,24 @@ class GlassFloorplanCard extends HTMLElement {
     return this._hass.formatEntityState ? this._hass.formatEntityState(st) : String(st.state);
   }
 
-  /* Tooltip above the element – or with side to the right of it (layer bar) */
+  /* Tooltip above the element – below it where the floor switch or the card's top edge is in the way –
+   * or with side to the right of it (layer bar) */
   _showTip(el, name, value, side) {
     if (this._m || !this._tip) return;
     const tp = this._tip, sr = this._stage.getBoundingClientRect(), r = el.getBoundingClientRect();
-    if (tp.classList.contains('side') !== !!side && !tp.classList.contains('show')) {
-      tp.style.transition = 'none'; tp.classList.toggle('side', !!side); void tp.offsetWidth; tp.style.transition = '';
-    } else tp.classList.toggle('side', !!side);
     tp.innerHTML = `${esc(name)}${value ? `<small>${esc(value)}</small>` : ''}`;
-    tp.style.left = `${(side ? r.right : r.left + r.width / 2) - sr.left}px`;
-    tp.style.top = `${(side ? r.top + r.height / 2 : r.top) - sr.top}px`;
+    let x = side ? r.right : r.left + r.width / 2, under = false;
+    if (!side) {
+      const R = this._root.getBoundingClientRect(), w = tp.offsetWidth / 2, top = r.top - tp.offsetHeight - 16;
+      // not past the left / right edge of the card
+      if (R.width > 2 * w + 12) x = clamp(x, R.left + w + 6, R.right - w - 6);
+      const f = this.$('.fls')?.getBoundingClientRect();
+      under = top < Math.max(R.top, 0) || !!(f?.width && top < f.bottom && r.top > f.top && x + w > f.left - 4 && x - w < f.right + 4);
+    }
+    const put = () => { tp.classList.toggle('side', !!side); tp.classList.toggle('under', under); };
+    if (!tp.classList.contains('show')) { tp.style.transition = 'none'; put(); void tp.offsetWidth; tp.style.transition = ''; } else put();
+    tp.style.left = `${x - sr.left}px`;
+    tp.style.top = `${(side ? r.top + r.height / 2 : under ? r.bottom : r.top) - sr.top}px`;
     tp.classList.add('show');
   }
   _hideTip() { this._tip?.classList.remove('show'); }
