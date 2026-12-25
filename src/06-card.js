@@ -271,7 +271,11 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+      // the name's place and the sizes of name and icon, where they are not the usual ones
+      const [px, py] = r.pos || [], lp = r.pos ? ` lp${px < 0 ? ' ll' : px > 0 ? ' lr' : ''}${py < 0 ? ' lu' : ''}` : r.at ? ' lf' : '';
+      const fl = ['flex-start', 'center', 'flex-end'];
+      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '');
+      return `<div class="room${lp}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}${ls}" role="button" tabindex="0" aria-label="${esc(r.name)}">
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
@@ -295,7 +299,7 @@ class GlassFloorplanCard extends HTMLElement {
     // what is put on a window / door shows there (15-openings), not as a button
     const markers = M.ents.filter((e) => e.at && e.plan && e.kind !== 'vacuum' && !e.win).map((e) => this._markerHtml(e)).join('')
       // the front door's own button is gone as well when its door opener is put on the door
-      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
+      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}${this._mkSize()}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
     const vac = M.vac ? `<svg class="trail" viewBox="${S.x} ${S.y} ${S.w} ${S.h}" preserveAspectRatio="none"><polyline class="t1" points=""/><polyline class="t2" points=""/></svg>
       ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || center(M.rooms[0]?.r || [0, 0, 0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
     // layer bar: in the plan (upright or lying), on a phone else at the bottom of the screen like a tab bar
@@ -369,7 +373,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* a room of several rectangles: cut to its outline (inside the glass tile of its bounding box), the outline drawn,
-   * the name in the corner of its first rectangle */
+   * the name in the corner of its first rectangle – put at a side (label: right …), in the rectangle furthest to that side */
   _shapeOf(r) {
     if (r.parts.length < 2) return null;
     const D = this._M.D, g = 6.5 * D, B = r.r, T = [B[0] + g, B[1] + g, B[2] - g, B[3] - g], w = T[2] - T[0], h = T[3] - T[1];
@@ -378,7 +382,8 @@ class GlassFloorplanCard extends HTMLElement {
     const pct = (v, o, l) => (((v - o) / l) * 100).toFixed(2);
     const clip = pts.map(([x, y]) => `${pct(x, T[0], w)}% ${pct(y, T[1], h)}%`).join(',');
     const d = `M${pts.map(([x, y]) => `${(x - T[0]).toFixed(1)} ${(y - T[1]).toFixed(1)}`).join('L')}Z`;
-    const m = r.main, BW = B[2] - B[0], BH = B[3] - B[1];
+    const far = ([x, y], q) => (x > 0 ? q[2] : x < 0 ? -q[0] : 0) + (y > 0 ? q[3] : y < 0 ? -q[1] : 0);
+    const m = r.pos ? r.parts.reduce((a, q) => (far(r.pos, q) > far(r.pos, a) + 1 ? q : a), r.main) : r.main, BW = B[2] - B[0], BH = B[3] - B[1];
     const style = `;clip-path:polygon(${clip});--lx:${pct(m[0], B[0], BW)}%;--ly:${pct(m[1], B[1], BH)}%;--lr:${pct(B[2], m[2], BW)}%;--lb:${pct(B[3], m[3], BH)}%`;
     return { style, svg: `<svg class="rol" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>` };
   }
@@ -391,9 +396,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
+  /* `button_size` of the card × `size` of the device */
+  _mkSize(e) { const z = sizeOf(this._config.button_size) * (e?.size || 1); return z === 1 ? '' : `;--mz:${+z.toFixed(3)}`; }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._mkSize(e)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light' && e.width && !tile) return this._stripHtml(e, open);
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
@@ -526,7 +533,20 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* a room name that is a little too long for its room gets slightly smaller before it is cut off */
-  _fitLabels() { fitText(this.shadowRoot.querySelectorAll('.rl b')); }
+  _fitLabels() { fitText(this.shadowRoot.querySelectorAll('.rl b')); this._keepLabels(); }
+  /* a name put somewhere by hand stays inside its room, with what is written under it */
+  _keepLabels() {
+    for (const el of this.shadowRoot.querySelectorAll('.room.lf')) {
+      const l = el.querySelector('.rl'), s = l.querySelector('span');
+      l.style.removeProperty('--sdx'); l.style.removeProperty('--sdy');
+      const R = el.getBoundingClientRect(), k = R.width / el.offsetWidth || 1, a = l.getBoundingClientRect(), b = s.textContent ? s.getBoundingClientRect() : a, m = 4 * k;
+      // (too large for the room: in its middle)
+      const off = (lo, hi, l1, h1) => (h1 - l1 > hi - lo ? (lo + hi - l1 - h1) / 2 : l1 < lo ? lo - l1 : h1 > hi ? hi - h1 : 0) / k;
+      const dx = off(R.left + m, R.right - m, Math.min(a.left, b.left), Math.max(a.right, b.right)), dy = off(R.top + m, R.bottom - m, a.top, Math.max(a.bottom, b.bottom));
+      if (dx) l.style.setProperty('--sdx', `${dx.toFixed(1)}px`);
+      if (dy) l.style.setProperty('--sdy', `${dy.toFixed(1)}px`);
+    }
+  }
   /* the buttons of a tile in as many columns as give them the most room (a tall tile stacks them) */
   _fitBtnTiles() {
     const lab = Math.max(19, 24 * (this._u || 1));
@@ -545,7 +565,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   /* All buttons of a layer on a floor have one size: as large as they can be without two of them covering each other
    * or growing past a room (never below 60 % of their full size). Each one stays exactly where it was put – only buttons
-   * that would still overlap (the smallest size on a small screen) are pushed apart a little, staying in their room. */
+   * that would still overlap (the smallest size on a small screen, or made larger by hand: button_size, size) are pushed apart a little, staying in their room. */
   _declutter() {
     const M = this._M, sr = this._stage?.getBoundingClientRect();
     if (!sr?.width || !this._pu) return;
@@ -1143,6 +1163,7 @@ class GlassFloorplanCard extends HTMLElement {
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
       el.querySelector('.rl span').textContent = s;
     }
+    this._keepLabels();
   }
 
   _updAmbient() {

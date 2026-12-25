@@ -33,5 +33,6 @@ python3 tools/build.py 0.2.0    # with a version
 | `src/05-styles.js` | all styles (everything scales with `--u`) |
 | `src/06-card.js` … `12-mobile.js` | card, pop-ups, climate, covers, other devices, vacuum, phone layout |
 | `src/20-…27-editor*.js` | floor plan editor, room detection, card editor for Home Assistant, import, actions and own tiles |
+| `src/33-editor-sizes.js` | place of the room names, sizes of names, icons and buttons |
 | `demo/` | demo page with simulated `hass` |
 

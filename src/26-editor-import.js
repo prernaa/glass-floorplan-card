@@ -28,7 +28,8 @@ function readPlanData(o) {
     if (!rect) return null;
     const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), rect: rect.map(r0) };
     if (r.area) room.area = String(r.area);
-    if (r.label === 'bottom') room.label = 'bottom';
+    if ((labelPos(r.label) && r.label !== 'top') || labelAt(r, rect)) room.label = r.label;
+    for (const k of ['label_size', 'icon_size']) if (+r[k] > 0) room[k] = +r[k];
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
     if (furn.length) room.furniture = furn;
     return room;
@@ -36,7 +37,7 @@ function readPlanData(o) {
   if (!rooms.length) return null;
   const segs = (k) => (Array.isArray(o[k]) ? o[k] : []).map(normSeg).filter(Boolean).map((s) => s.map(r0));
   const ents = (Array.isArray(o.entities) ? o.entities : []).map(normEntity).filter(Boolean)
-    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; return x; });
+    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; if (e.size !== 1) x.size = e.size; return x; });
   // where the lamps, the TV … are – they go onto the matching devices of the room's area later
   const hints = (Array.isArray(o.devices) ? o.devices : []).map((x) => {
     const kind = HINT_KINDS[slug(x?.kind)], at = Array.isArray(x?.at) && x.at.length >= 2 && x.at.slice(0, 2).every(Number.isFinite) ? x.at.slice(0, 2).map(r0) : null;

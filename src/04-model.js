@@ -151,11 +151,30 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
-    plan: e.plan !== false, width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
 }
+/* Where a room's name (and icon) sits: [-1 | 0 | 1, -1 | 0 | 1] = left / middle / right, top / middle / bottom. `label` is
+ * 'top left' … 'bottom right', 'left', 'right' or 'center'; 'top' and 'bottom' alone are the left corners. */
+function labelPos(v) {
+  const w = typeof v === 'string' ? v.toLowerCase().split(/[\s_-]+/) : [], has = (...k) => k.some((x) => w.includes(x));
+  if (!has('top', 'bottom', 'left', 'right', 'center', 'middle')) return null;
+  const y = has('top') ? -1 : has('bottom') ? 1 : 0;
+  return [has('left') ? -1 : has('right') ? 1 : has('center', 'middle') ? 0 : -1, y];
+}
+const labelPosName = ([x, y]) => (y ? `${y < 0 ? 'top' : 'bottom'} ${['left', 'center', 'right'][x + 1]}` : ['left', 'center', 'right'][x + 1]);
+/* a room name's place on a turned plan (it turns with the plan, so it stays clear of the same furniture and lamps) */
+const rotPos = ([x, y], dir) => (dir > 0 ? [-y || 0, x] : dir < 0 ? [y, -x || 0] : [x, y]);
+/* the place from the configuration; null = the usual one (name: top left, icon only: the middle) */
+const roomPos = (r, iconOnly) => (r.label === 'top' || (iconOnly && r.label === 'bottom') ? null : labelPos(r.label));
+/* put anywhere by hand: `label: [x, y]`, the middle of name + icon as a share of the room's rectangle (0 … 1), so it moves
+ * and grows with the room → a point of the plan */
+const labelAt = (r, rect) => (Array.isArray(r.label) && r.label.length === 2 && r.label.every(Number.isFinite)
+  ? [rect[0] + r.label[0] * (rect[2] - rect[0]), rect[1] + r.label[1] * (rect[3] - rect[1])] : null);
+/* a size factor: 1 = normal */
+const sizeOf = (v, dflt = 1) => (+v > 0 ? clamp(+v, 0.5, 3) : dflt);
 /* Own tiles: a few values (the first one large), buttons like the devices on the plan, or any Home Assistant card in a
  * glass frame. `size` = [width, height] in tiles – a Home Assistant card gets two tiles of height unless it says otherwise. */
 const BUILTIN_TILES = ['card', 'weather', 'indoor', 'door', 'bar', 'side'];
@@ -272,7 +291,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -332,6 +351,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
+  const nameSize = sizeOf(cfg.label_size), iconSize = sizeOf(cfg.icon_size);
   (Array.isArray(cfg.rooms) ? cfg.rooms : []).forEach((r, i) => {
     const rect = normRect(r?.rect);
     if (!rect) return;
@@ -339,10 +359,11 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
+    // a symbol for the room: beside its name, or instead of it (label_mode: icon)
+    const lm = r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name';
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
-      // a symbol for the room: beside its name, or instead of it (label_mode: icon)
-      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
+      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize), m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });

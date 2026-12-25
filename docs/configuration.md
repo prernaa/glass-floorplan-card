@@ -67,6 +67,12 @@ rooms:
 
 In the editor, Shift-click (or ⌘ / Ctrl-click) rooms to select several; on a touch screen use *Select several rooms* in the Rooms list or a room's settings, then tap the rooms. Drag one of them, or use the arrow keys (Shift for larger steps), to move them all – with their devices, furniture, windows on their outer walls and the front door. *Done* or Escape ends it.
 
+## Room names and sizes
+
+A room's settings have nine places for its name and icon: the corners, the sides and the center. To put them anywhere else, drag the name on the plan – with the room selected, or under *Devices*, where the lights show as well. It snaps to the middle of the room and into line with buttons (hold Alt / ⌥ to place it freely), stays inside the room and moves along when the room moves. On a plan that is turned on a phone, names you placed turn with it.
+
+*Font size* and *Icon size* are in the room's settings, *Button size* in a light's or device's. For all of them at once, on every floor, use *Settings → Sizes*. Lights still get smaller by themselves on a crowded floor so that they don't cover each other; your size is applied on top.
+
 ## Lights added to Home Assistant later
 
 A light that is new in Home Assistant shows up on the plan by itself, in a free spot of the room linked to its area. It does not have to be placed in the editor, and nothing is written to the configuration. Drag it from the list in the editor to fix its position. Only lights that are on none of the floors yet are added, and no groups (Hue rooms and zones included), hidden or diagnostic lights. A light you delete in the editor stays away (`auto_lights_off` on its floor). `auto_lights: false` on the card switches all this off.
@@ -176,7 +182,10 @@ rooms:
     name: Living room
     area: living_room     # Home Assistant area id (vacuum, auto placement)
     rect: [0, 320, 580, 660]    # x1, y1, x2, y2
-    label: bottom         # room name at the top (default) or bottom
+    label: top right      # where the name / icon sits: top left (default), top center … bottom right, left, center, right,
+                          # or [0.5, 0.3]: anywhere, as a share of the room's width and height (what dragging it writes)
+    label_size: 1.2       # font size of this room's name (1 = normal, 0.5 – 3)
+    icon_size: 1.5        # size of this room's icon
     icon: sofa            # optional: a glass symbol or mdi:… icon beside or instead of the name
     label_mode: both      # name | icon | both (default both when an icon is set)
     furniture:
@@ -195,6 +204,7 @@ entities:
     at: [300, 470]        # position on the plan
     icon: chandelier      # glass symbol or mdi:… icon
     watt: 24              # rated power for the estimate
+    size: 1.3             # a larger (or smaller) button for this device, on top of button_size
   - { entity: light.hallway_spot_1, at: [660, 490], icon: spot, beams: 3, kelvin: 3400 }
   - { entity: light.living_room_ceiling_2, at: [300, 470], plan: false }   # glow + tile, no button
   - { entity: media_player.living_room_tv, at: [210, 392] }
@@ -244,6 +254,9 @@ modes_label: Dashboard mode
 theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
 light_scenes: true         # Golden hours / Relax in rooms with a "… Daylight" script; false = plain on / off
 room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
+label_size: 1.1            # font size of all room names; icon_size: the room icons; button_size: the lights and devices
+icon_size: 1.2             # (1 = normal, 0.5 – 3; a room's own label_size / icon_size wins)
+button_size: 1.2
 layer_card: false          # hides the layer card (Mode / All off); weather: false and indoor: false hide those tiles
 layout: auto               # auto | desktop | mobile
 fit: screen                # screen (fill the visible height) | width

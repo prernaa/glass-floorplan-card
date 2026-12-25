@@ -104,7 +104,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.shape.lit:hover .rol path { stroke: rgba(var(--lc), .85); }
 .room.shape.sel .rol path, .room.shape.cur .rol path { stroke: rgba(80, 160, 255, .95); stroke-width: 3; }
 .room.shape .rl { left: calc(16 * var(--u) + var(--lx)); right: calc(8 * var(--u) + var(--lr)); top: calc(13 * var(--u) + var(--ly)); }
-.room.shape.lb .rl { top: auto; bottom: calc(14 * var(--u) + var(--lb)); }
 .room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 .room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
@@ -151,39 +150,56 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .fu.tv.on { background: linear-gradient(180deg, rgba(190, 210, 255, .55), rgba(120, 160, 255, .35)); box-shadow: inset 0 0 0 1px rgba(200, 220, 255, .75), 0 0 calc(16 * var(--u)) rgba(120, 165, 255, .7); }
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
-.rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
+.rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: calc(max(11px, calc(17 * var(--u))) * var(--nf, 1)); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
 /* the icon's size is set on .rli (here container units resolve against the room); the icon inside – also the shadow
  * DOM of ha-icon – just takes 1em */
-.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(1.2em, 34cqw); line-height: 1; }
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(calc(1.2em * var(--ri, 1) / var(--nf, 1)), calc(34cqw * var(--ri, 1)), 80cqw); line-height: 1; }
 .rl b .rli .ic, .rl b .rli ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; }
 .rl b .rn { font-style: inherit; }
 .room.ico .rl b .rli { margin: 0; }
 /* an icon instead of the name: in the middle of the room, as large as fits (cqmin: the room's shorter side) */
 .room { container-type: size; }
-.room.ico .rl, .room.ico.lb .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
+.rl { --rif: min(calc(clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px) * var(--ri, 1)), 90cqw, 78cqh); }
+.room.ico .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
 .room.ico .rl b { display: block; overflow: visible; line-height: 1; }
-.room.ico .rl b .rli { display: grid; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+.room.ico .rl b .rli { display: grid; font-size: var(--rif); }
 /* name and icon in a room too narrow for the name: just the icon, as large as fits */
 @container (max-width: 72px) {
   .room.bo .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
   .room.bo .rl b { display: block; overflow: visible; line-height: 1; }
   .room.bo .rl b .rn { display: none; }
-  .room.bo .rl b .rli { display: grid; margin: 0; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+  .room.bo .rl b .rli { display: grid; margin: 0; font-size: var(--rif); }
   .room.bo .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
-.room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px); }
+.room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: calc(clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px) * var(--nf, 1)); }
 
-.rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: calc(max(10.5px, calc(14 * var(--u))) * var(--nf, 1)); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
-.room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
+/* the name / icon put elsewhere (label: top right, center …): --lay / --lah / --lta = up-down, left-right, text */
+.room { --li: calc(16 * var(--u)); --lo: calc(8 * var(--u)); --lt: calc(13 * var(--u)); --ld: calc(14 * var(--u)); }
+.room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: var(--lay); text-align: var(--lta); }
+.room.lp.ll .rl { left: calc(var(--li) + var(--lx, 0%)); }
+.room.lp.lr .rl { right: calc(var(--li) + var(--lr, 0%)); }
+.room.lp .rl b, .room.lp .rl span { flex: none; }
+.room.lp .rl span:empty { display: none; }
+.room.ico.lp .rl { left: calc(var(--lt) + var(--lx, 0%)); right: calc(var(--lt) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--lt) + var(--lb, 0%)); padding: 0; align-items: var(--lah); justify-content: var(--lay); text-align: var(--lta); }
+@container (max-width: 72px) { .room.bo.lp .rl { align-items: var(--lah); } }
+/* put anywhere by hand (label: [x, y]): the name's middle; what is written under it does not move it */
+.room.lf .rl { left: calc(var(--fx) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdx, 0px)); top: calc(var(--fy) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdy, 0px)); right: auto; bottom: auto;
+  width: max-content; max-width: calc(100% - 2 * var(--lo)); padding: 0; transform: translate(-50%, -50%); text-align: center; }
+.room.ico.lf .rl { left: calc(var(--fx) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdx, 0px)); top: calc(var(--fy) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdy, 0px)); right: auto; bottom: auto; padding: 0; }
+.room.lf .rl span { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: none; }
+/* (the cleaning order's number makes way for a name at the top right) */
+.room.lp.lr.lu .badge { right: auto; left: calc(11 * var(--u)); }
 .badge { position: absolute; z-index: 4; top: calc(11 * var(--u)); right: calc(11 * var(--u)); width: max(20px, calc(28 * var(--u))); height: max(20px, calc(28 * var(--u)));
   border-radius: 50%; display: grid; place-items: center; background: rgb(var(--blue)); color: #fff; font-size: max(11px, calc(14 * var(--u))); font-weight: 700;
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u) * var(--mk, 1))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: calc(max(34px, calc(52 * var(--u) * var(--mk, 1))) * var(--mz, 1)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
+.dev { --ls: calc(max(30px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -212,7 +228,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
 .lamp.na, .dev.na { opacity: .45; }
 /* a light strip: a wide pill with symbol, name and running scene (upright on a turned plan) */
-.lamp.wide { --ls: max(34px, calc(52 * var(--u))); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
+.lamp.wide { --ls: calc(max(34px, calc(52 * var(--u))) * var(--mz, 1)); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
   display: flex; align-items: center; justify-content: center; gap: calc(var(--ls) * .24); padding: 0 calc(var(--ls) * .4); }
 .lamp.wide.up { width: var(--ls); height: var(--wl); margin: calc(var(--wl) / -2) 0 0 calc(var(--ls) / -2); flex-direction: column; padding: calc(var(--ls) * .4) 0; }
 .lamp.wide > .disc, .lamp.wide > .rip { border-radius: 999px; }
@@ -221,7 +237,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide > .wic { position: relative; border-radius: 0; flex: none; display: grid; place-items: center; width: calc(var(--ls) * .66); height: calc(var(--ls) * .66); font-size: calc(var(--ls) * .54); --mdc-icon-size: calc(var(--ls) * .54); transition: color .3s; }
 .lamp.wide > .wic .ic { stroke-width: 1.95; }
 .lamp.wide > .wic ha-icon { color: inherit; }
-.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: max(12px, calc(17 * var(--u))); letter-spacing: -.01em; transition: color .3s; }
+.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: calc(max(12px, calc(17 * var(--u))) * var(--mz, 1)); letter-spacing: -.01em; transition: color .3s; }
 .lamp.wide .wtx b { flex: none; font-weight: 650; }
 .lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
 .lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
@@ -245,11 +261,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: max(34px, calc(50 * var(--u) * var(--mk, 1))); }
-.dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
+.dev.val { --ls: calc(max(34px, calc(50 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val .vt { position: relative; font-size: calc(max(11px, calc(16 * var(--u))) * var(--mz, 1)); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
-.dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
+.dev.val.sens { --ls: calc(max(30px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val.sens .vt { font-size: calc(max(10px, calc(14 * var(--u))) * var(--mz, 1)); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
 .dev.val.on.dk .vt { color: #fff; }

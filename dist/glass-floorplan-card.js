@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.8';
+const VERSION = '0.6.3-prerna.9';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -594,11 +594,30 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
-    plan: e.plan !== false, width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
 }
+/* Where a room's name (and icon) sits: [-1 | 0 | 1, -1 | 0 | 1] = left / middle / right, top / middle / bottom. `label` is
+ * 'top left' … 'bottom right', 'left', 'right' or 'center'; 'top' and 'bottom' alone are the left corners. */
+function labelPos(v) {
+  const w = typeof v === 'string' ? v.toLowerCase().split(/[\s_-]+/) : [], has = (...k) => k.some((x) => w.includes(x));
+  if (!has('top', 'bottom', 'left', 'right', 'center', 'middle')) return null;
+  const y = has('top') ? -1 : has('bottom') ? 1 : 0;
+  return [has('left') ? -1 : has('right') ? 1 : has('center', 'middle') ? 0 : -1, y];
+}
+const labelPosName = ([x, y]) => (y ? `${y < 0 ? 'top' : 'bottom'} ${['left', 'center', 'right'][x + 1]}` : ['left', 'center', 'right'][x + 1]);
+/* a room name's place on a turned plan (it turns with the plan, so it stays clear of the same furniture and lamps) */
+const rotPos = ([x, y], dir) => (dir > 0 ? [-y || 0, x] : dir < 0 ? [y, -x || 0] : [x, y]);
+/* the place from the configuration; null = the usual one (name: top left, icon only: the middle) */
+const roomPos = (r, iconOnly) => (r.label === 'top' || (iconOnly && r.label === 'bottom') ? null : labelPos(r.label));
+/* put anywhere by hand: `label: [x, y]`, the middle of name + icon as a share of the room's rectangle (0 … 1), so it moves
+ * and grows with the room → a point of the plan */
+const labelAt = (r, rect) => (Array.isArray(r.label) && r.label.length === 2 && r.label.every(Number.isFinite)
+  ? [rect[0] + r.label[0] * (rect[2] - rect[0]), rect[1] + r.label[1] * (rect[3] - rect[1])] : null);
+/* a size factor: 1 = normal */
+const sizeOf = (v, dflt = 1) => (+v > 0 ? clamp(+v, 0.5, 3) : dflt);
 /* Own tiles: a few values (the first one large), buttons like the devices on the plan, or any Home Assistant card in a
  * glass frame. `size` = [width, height] in tiles – a Home Assistant card gets two tiles of height unless it says otherwise. */
 const BUILTIN_TILES = ['card', 'weather', 'indoor', 'door', 'bar', 'side'];
@@ -715,7 +734,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -775,6 +794,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   const st = (id) => hass?.states?.[id];
   const ids = new Set();
   const rooms = [];
+  const nameSize = sizeOf(cfg.label_size), iconSize = sizeOf(cfg.icon_size);
   (Array.isArray(cfg.rooms) ? cfg.rooms : []).forEach((r, i) => {
     const rect = normRect(r?.rect);
     if (!rect) return;
@@ -782,10 +802,11 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     while (ids.has(id)) id += '_';
     ids.add(id);
     const parts = [rect, ...(Array.isArray(r.parts) ? r.parts : []).map(normRect).filter(Boolean)];
+    // a symbol for the room: beside its name, or instead of it (label_mode: icon)
+    const lm = r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name';
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
-      // a symbol for the room: beside its name, or instead of it (label_mode: icon)
-      icon: r.icon || null, lm: r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name', lb: r.label === 'bottom', m2: +r.m2 || null,
+      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize), m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -1666,7 +1687,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .room.shape.lit:hover .rol path { stroke: rgba(var(--lc), .85); }
 .room.shape.sel .rol path, .room.shape.cur .rol path { stroke: rgba(80, 160, 255, .95); stroke-width: 3; }
 .room.shape .rl { left: calc(16 * var(--u) + var(--lx)); right: calc(8 * var(--u) + var(--lr)); top: calc(13 * var(--u) + var(--ly)); }
-.room.shape.lb .rl { top: auto; bottom: calc(14 * var(--u) + var(--lb)); }
 .room.lit { box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .12), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .18); }
 .room.lit::after { box-shadow: inset 0 0 0 1px rgba(var(--lc), .58), inset 0 0 calc(18 * var(--u)) rgba(var(--lc), .07); }
 .room:hover::after { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .08); }
@@ -1713,39 +1733,56 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .fu.tv.on { background: linear-gradient(180deg, rgba(190, 210, 255, .55), rgba(120, 160, 255, .35)); box-shadow: inset 0 0 0 1px rgba(200, 220, 255, .75), 0 0 calc(16 * var(--u)) rgba(120, 165, 255, .7); }
 
 .rl { position: absolute; z-index: 3; left: calc(16 * var(--u)); right: calc(8 * var(--u)); top: calc(13 * var(--u)); pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .3); }
-.rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: max(11px, calc(17 * var(--u))); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
+.rl b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; font-size: calc(max(11px, calc(17 * var(--u))) * var(--nf, 1)); letter-spacing: -.012em; line-height: 1.15; color: var(--t1); white-space: normal; overflow-wrap: break-word; hyphens: auto; overflow: hidden; }
 /* the icon's size is set on .rli (here container units resolve against the room); the icon inside – also the shadow
  * DOM of ha-icon – just takes 1em */
-.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(1.2em, 34cqw); line-height: 1; }
+.rl b .rli { display: inline-grid; place-items: center; vertical-align: -.2em; margin-right: .32em; font-style: normal; font-size: min(calc(1.2em * var(--ri, 1) / var(--nf, 1)), calc(34cqw * var(--ri, 1)), 80cqw); line-height: 1; }
 .rl b .rli .ic, .rl b .rli ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; }
 .rl b .rn { font-style: inherit; }
 .room.ico .rl b .rli { margin: 0; }
 /* an icon instead of the name: in the middle of the room, as large as fits (cqmin: the room's shorter side) */
 .room { container-type: size; }
-.room.ico .rl, .room.ico.lb .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
+.rl { --rif: min(calc(clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px) * var(--ri, 1)), 90cqw, 78cqh); }
+.room.ico .rl, .room.shape.ico .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
 .room.ico .rl b { display: block; overflow: visible; line-height: 1; }
-.room.ico .rl b .rli { display: grid; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+.room.ico .rl b .rli { display: grid; font-size: var(--rif); }
 /* name and icon in a room too narrow for the name: just the icon, as large as fits */
 @container (max-width: 72px) {
   .room.bo .rl { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4%; }
   .room.bo .rl b { display: block; overflow: visible; line-height: 1; }
   .room.bo .rl b .rn { display: none; }
-  .room.bo .rl b .rli { display: grid; margin: 0; font-size: clamp(14px, min(calc(44 * var(--u)), 72cqw, 45cqh), 64px); }
+  .room.bo .rl b .rli { display: grid; margin: 0; font-size: var(--rif); }
   .room.bo .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
-.room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px); }
+.room.ico .rl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: calc(clamp(9px, min(calc(14 * var(--u)), 16cqmin), 14px) * var(--nf, 1)); }
 
-.rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: max(10.5px, calc(14 * var(--u))); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: calc(max(10.5px, calc(14 * var(--u))) * var(--nf, 1)); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
-.room.lb .rl { top: auto; bottom: calc(14 * var(--u)); }
+/* the name / icon put elsewhere (label: top right, center …): --lay / --lah / --lta = up-down, left-right, text */
+.room { --li: calc(16 * var(--u)); --lo: calc(8 * var(--u)); --lt: calc(13 * var(--u)); --ld: calc(14 * var(--u)); }
+.room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: var(--lay); text-align: var(--lta); }
+.room.lp.ll .rl { left: calc(var(--li) + var(--lx, 0%)); }
+.room.lp.lr .rl { right: calc(var(--li) + var(--lr, 0%)); }
+.room.lp .rl b, .room.lp .rl span { flex: none; }
+.room.lp .rl span:empty { display: none; }
+.room.ico.lp .rl { left: calc(var(--lt) + var(--lx, 0%)); right: calc(var(--lt) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--lt) + var(--lb, 0%)); padding: 0; align-items: var(--lah); justify-content: var(--lay); text-align: var(--lta); }
+@container (max-width: 72px) { .room.bo.lp .rl { align-items: var(--lah); } }
+/* put anywhere by hand (label: [x, y]): the name's middle; what is written under it does not move it */
+.room.lf .rl { left: calc(var(--fx) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdx, 0px)); top: calc(var(--fy) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdy, 0px)); right: auto; bottom: auto;
+  width: max-content; max-width: calc(100% - 2 * var(--lo)); padding: 0; transform: translate(-50%, -50%); text-align: center; }
+.room.ico.lf .rl { left: calc(var(--fx) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdx, 0px)); top: calc(var(--fy) * (100% + var(--gap)) - var(--gap) / 2 + var(--sdy, 0px)); right: auto; bottom: auto; padding: 0; }
+.room.lf .rl span { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); max-width: none; }
+/* (the cleaning order's number makes way for a name at the top right) */
+.room.lp.lr.lu .badge { right: auto; left: calc(11 * var(--u)); }
 .badge { position: absolute; z-index: 4; top: calc(11 * var(--u)); right: calc(11 * var(--u)); width: max(20px, calc(28 * var(--u))); height: max(20px, calc(28 * var(--u)));
   border-radius: 50%; display: grid; place-items: center; background: rgb(var(--blue)); color: #fff; font-size: max(11px, calc(14 * var(--u))); font-weight: 700;
   box-shadow: 0 4px 12px rgba(var(--blue), .45); transform: scale(0); transition: transform var(--pop-ms) var(--pop); }
 
 /* Markers: lamps and devices as glowing glass buttons */
-.lamp, .dev { position: absolute; z-index: 6; --ls: max(34px, calc(52 * var(--u) * var(--mk, 1))); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
+.lamp, .dev { position: absolute; z-index: 6; --ls: calc(max(34px, calc(52 * var(--u) * var(--mk, 1))) * var(--mz, 1)); width: var(--ls); height: var(--ls); margin: calc(var(--ls) / -2) 0 0 calc(var(--ls) / -2);
   border-radius: 50%; display: grid; place-items: center; transition: transform var(--sp-ms) var(--sp), opacity .35s ease, left .55s var(--soft), top .55s var(--soft); }
-.dev { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
+.dev { --ls: calc(max(30px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
 .lamp > i, .dev > i { position: absolute; border-radius: 50%; pointer-events: none; }
 .lamp .disc, .dev .disc { inset: 0; background: rgba(255, 255, 255, .12);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17), inset 0 1px 0 rgba(255, 255, 255, .12), 0 5px 14px rgba(0, 0, 0, .3);
@@ -1774,7 +1811,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
 .lamp.na, .dev.na { opacity: .45; }
 /* a light strip: a wide pill with symbol, name and running scene (upright on a turned plan) */
-.lamp.wide { --ls: max(34px, calc(52 * var(--u))); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
+.lamp.wide { --ls: calc(max(34px, calc(52 * var(--u))) * var(--mz, 1)); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
   display: flex; align-items: center; justify-content: center; gap: calc(var(--ls) * .24); padding: 0 calc(var(--ls) * .4); }
 .lamp.wide.up { width: var(--ls); height: var(--wl); margin: calc(var(--wl) / -2) 0 0 calc(var(--ls) / -2); flex-direction: column; padding: calc(var(--ls) * .4) 0; }
 .lamp.wide > .disc, .lamp.wide > .rip { border-radius: 999px; }
@@ -1783,7 +1820,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide > .wic { position: relative; border-radius: 0; flex: none; display: grid; place-items: center; width: calc(var(--ls) * .66); height: calc(var(--ls) * .66); font-size: calc(var(--ls) * .54); --mdc-icon-size: calc(var(--ls) * .54); transition: color .3s; }
 .lamp.wide > .wic .ic { stroke-width: 1.95; }
 .lamp.wide > .wic ha-icon { color: inherit; }
-.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: max(12px, calc(17 * var(--u))); letter-spacing: -.01em; transition: color .3s; }
+.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: calc(max(12px, calc(17 * var(--u))) * var(--mz, 1)); letter-spacing: -.01em; transition: color .3s; }
 .lamp.wide .wtx b { flex: none; font-weight: 650; }
 .lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
 .lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
@@ -1807,11 +1844,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.door.open .disc { background: rgb(var(--green)); box-shadow: 0 0 0 calc(var(--ls) * .14) rgba(var(--green), .18), 0 0 18px rgba(var(--green), .6); }
 .dev.door.open > .ic { --ip: currentColor; color: #04210c; }
 /* value markers (thermostats, sensors): the reading instead of an icon */
-.dev.val { --ls: max(34px, calc(50 * var(--u) * var(--mk, 1))); }
-.dev.val .vt { position: relative; font-size: max(11px, calc(16 * var(--u))); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
+.dev.val { --ls: calc(max(34px, calc(50 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val .vt { position: relative; font-size: calc(max(11px, calc(16 * var(--u))) * var(--mz, 1)); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; pointer-events: none; transition: color .3s; }
 .dev.val .vt small { font-size: .72em; font-weight: 600; opacity: .7; }
-.dev.val.sens { --ls: max(30px, calc(44 * var(--u) * var(--mk, 1))); }
-.dev.val.sens .vt { font-size: max(10px, calc(14 * var(--u))); }
+.dev.val.sens { --ls: calc(max(30px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val.sens .vt { font-size: calc(max(10px, calc(14 * var(--u))) * var(--mz, 1)); }
 .dev.val.sens .disc { background: rgba(255, 255, 255, .07); }
 .dev.val.on .vt { color: rgba(30, 14, 0, .9); }
 .dev.val.on.dk .vt { color: #fff; }
@@ -2712,7 +2749,11 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
-      return `<div class="room${r.lb ? ' lb' : ''}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}" role="button" tabindex="0" aria-label="${esc(r.name)}">
+      // the name's place and the sizes of name and icon, where they are not the usual ones
+      const [px, py] = r.pos || [], lp = r.pos ? ` lp${px < 0 ? ' ll' : px > 0 ? ' lr' : ''}${py < 0 ? ' lu' : ''}` : r.at ? ' lf' : '';
+      const fl = ['flex-start', 'center', 'flex-end'];
+      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '');
+      return `<div class="room${lp}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}${ls}" role="button" tabindex="0" aria-label="${esc(r.name)}">
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
@@ -2736,7 +2777,7 @@ class GlassFloorplanCard extends HTMLElement {
     // what is put on a window / door shows there (15-openings), not as a button
     const markers = M.ents.filter((e) => e.at && e.plan && e.kind !== 'vacuum' && !e.win).map((e) => this._markerHtml(e)).join('')
       // the front door's own button is gone as well when its door opener is put on the door
-      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
+      + (M.door?.at && !M.ents.some((e) => e.win && e.entity === M.door.open) ? `<button class="dev door" data-e="__door" data-k="door" style="${G.at(M.door.at)}${this._mkSize()}" aria-label="${esc(M.door.name || t('frontDoor'))}"><i class="rip"></i><i class="halo"></i><i class="disc"></i>${icon('door')}</button>` : '');
     const vac = M.vac ? `<svg class="trail" viewBox="${S.x} ${S.y} ${S.w} ${S.h}" preserveAspectRatio="none"><polyline class="t1" points=""/><polyline class="t2" points=""/></svg>
       ${M.vac.dock ? `<i class="dockm" style="${G.at(M.vac.dock)}"></i>` : ''}<div class="bot" style="${G.at(M.vac.dock || center(M.rooms[0]?.r || [0, 0, 0, 0]))}"><i class="bp"></i><i class="bd"></i></div>` : '';
     // layer bar: in the plan (upright or lying), on a phone else at the bottom of the screen like a tab bar
@@ -2810,7 +2851,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* a room of several rectangles: cut to its outline (inside the glass tile of its bounding box), the outline drawn,
-   * the name in the corner of its first rectangle */
+   * the name in the corner of its first rectangle – put at a side (label: right …), in the rectangle furthest to that side */
   _shapeOf(r) {
     if (r.parts.length < 2) return null;
     const D = this._M.D, g = 6.5 * D, B = r.r, T = [B[0] + g, B[1] + g, B[2] - g, B[3] - g], w = T[2] - T[0], h = T[3] - T[1];
@@ -2819,7 +2860,8 @@ class GlassFloorplanCard extends HTMLElement {
     const pct = (v, o, l) => (((v - o) / l) * 100).toFixed(2);
     const clip = pts.map(([x, y]) => `${pct(x, T[0], w)}% ${pct(y, T[1], h)}%`).join(',');
     const d = `M${pts.map(([x, y]) => `${(x - T[0]).toFixed(1)} ${(y - T[1]).toFixed(1)}`).join('L')}Z`;
-    const m = r.main, BW = B[2] - B[0], BH = B[3] - B[1];
+    const far = ([x, y], q) => (x > 0 ? q[2] : x < 0 ? -q[0] : 0) + (y > 0 ? q[3] : y < 0 ? -q[1] : 0);
+    const m = r.pos ? r.parts.reduce((a, q) => (far(r.pos, q) > far(r.pos, a) + 1 ? q : a), r.main) : r.main, BW = B[2] - B[0], BH = B[3] - B[1];
     const style = `;clip-path:polygon(${clip});--lx:${pct(m[0], B[0], BW)}%;--ly:${pct(m[1], B[1], BH)}%;--lr:${pct(B[2], m[2], BW)}%;--lb:${pct(B[3], m[3], BH)}%`;
     return { style, svg: `<svg class="rol" viewBox="0 0 ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>` };
   }
@@ -2832,9 +2874,11 @@ class GlassFloorplanCard extends HTMLElement {
     this._rebuild();
   }
 
+  /* `button_size` of the card × `size` of the device */
+  _mkSize(e) { const z = sizeOf(this._config.button_size) * (e?.size || 1); return z === 1 ? '' : `;--mz:${+z.toFixed(3)}`; }
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
-    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}${this._mkSize(e)}" aria-label="${esc(this._name(e))}"`}>`;
     if (e.kind === 'light' && e.width && !tile) return this._stripHtml(e, open);
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
@@ -2967,7 +3011,20 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* a room name that is a little too long for its room gets slightly smaller before it is cut off */
-  _fitLabels() { fitText(this.shadowRoot.querySelectorAll('.rl b')); }
+  _fitLabels() { fitText(this.shadowRoot.querySelectorAll('.rl b')); this._keepLabels(); }
+  /* a name put somewhere by hand stays inside its room, with what is written under it */
+  _keepLabels() {
+    for (const el of this.shadowRoot.querySelectorAll('.room.lf')) {
+      const l = el.querySelector('.rl'), s = l.querySelector('span');
+      l.style.removeProperty('--sdx'); l.style.removeProperty('--sdy');
+      const R = el.getBoundingClientRect(), k = R.width / el.offsetWidth || 1, a = l.getBoundingClientRect(), b = s.textContent ? s.getBoundingClientRect() : a, m = 4 * k;
+      // (too large for the room: in its middle)
+      const off = (lo, hi, l1, h1) => (h1 - l1 > hi - lo ? (lo + hi - l1 - h1) / 2 : l1 < lo ? lo - l1 : h1 > hi ? hi - h1 : 0) / k;
+      const dx = off(R.left + m, R.right - m, Math.min(a.left, b.left), Math.max(a.right, b.right)), dy = off(R.top + m, R.bottom - m, a.top, Math.max(a.bottom, b.bottom));
+      if (dx) l.style.setProperty('--sdx', `${dx.toFixed(1)}px`);
+      if (dy) l.style.setProperty('--sdy', `${dy.toFixed(1)}px`);
+    }
+  }
   /* the buttons of a tile in as many columns as give them the most room (a tall tile stacks them) */
   _fitBtnTiles() {
     const lab = Math.max(19, 24 * (this._u || 1));
@@ -2986,7 +3043,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   /* All buttons of a layer on a floor have one size: as large as they can be without two of them covering each other
    * or growing past a room (never below 60 % of their full size). Each one stays exactly where it was put – only buttons
-   * that would still overlap (the smallest size on a small screen) are pushed apart a little, staying in their room. */
+   * that would still overlap (the smallest size on a small screen, or made larger by hand: button_size, size) are pushed apart a little, staying in their room. */
   _declutter() {
     const M = this._M, sr = this._stage?.getBoundingClientRect();
     if (!sr?.width || !this._pu) return;
@@ -3584,6 +3641,7 @@ class GlassFloorplanCard extends HTMLElement {
       } else if (!VIEW_TYPES.includes(L.type)) s = this._roomCustomLabel(k, L);
       el.querySelector('.rl span').textContent = s;
     }
+    this._keepLabels();
   }
 
   _updAmbient() {
@@ -5765,15 +5823,16 @@ const STYLES_M = `
 .root[data-type="cover"] .dev.cov:not(.on) .disc { background: rgba(255, 255, 255, .08); }
 
 /* ---------------------------------------------------------------- phone */
-.m .lamp { --ls: max(32px, calc(52 * var(--u) * var(--mk, 1))); }
-.m .dev { --ls: max(27px, calc(44 * var(--u) * var(--mk, 1))); }
-.m .dev.val { --ls: max(31px, calc(50 * var(--u) * var(--mk, 1))); }
-.m .dev.val .vt { font-size: 11px; }
+.m .lamp { --ls: calc(max(32px, calc(52 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev { --ls: calc(max(27px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val { --ls: calc(max(31px, calc(50 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val .vt { font-size: calc(11px * var(--mz, 1)); }
 .m .rl { left: 9px; right: 5px; top: 8px; }
-.m .rl b { font-size: 12px; }
-.m .rl span { font-size: 10.5px; margin-top: 1px; }
-.m .room.lb .rl { top: 8px; bottom: auto; }
+.m .rl b { font-size: calc(12px * var(--nf, 1)); }
+.m .rl span { font-size: calc(10.5px * var(--nf, 1)); margin-top: 1px; }
+.m .room { --li: 9px; --lo: 5px; --lt: 8px; --ld: 8px; }
 .m .room { border-radius: 11px; }
+.m .room.lp.lr.lu .badge { left: 7px; }
 .m .badge { top: 7px; right: 7px; width: 20px; height: 20px; font-size: 11px; }
 .m .bot { --bs: 22px; }
 
@@ -8394,6 +8453,19 @@ dialog.ed[open] { display: block; }
 .eseg button.act { color: var(--t1); background: rgba(255, 255, 255, .16); box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .eseg button.act .ic { --ip: currentColor; }
 .erange { width: 100%; accent-color: #fff; }
+.esize { display: flex; align-items: center; gap: 10px; }
+.esize .erange { flex: 1; min-width: 0; }
+.esize button { flex: none; width: 62px; height: 28px; border-radius: 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t2); background: rgba(255, 255, 255, .07); }
+.esize button.own { color: #fff; background: rgba(var(--blue), .55); }
+.elab { position: absolute; border-radius: 8px; cursor: grab; touch-action: none; outline: 1.5px dashed rgba(255, 255, 255, .4); }
+.elab:hover { outline-color: #fff; background: rgba(var(--blue), .18); }
+/* where a room's name goes: a small room with nine places */
+.epos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 132px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.epos button { height: 26px; border-radius: 7px; display: grid; place-items: center; }
+.epos button::before { content: ''; width: 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); transition: background .15s; }
+.epos button:hover { background: rgba(255, 255, 255, .08); }
+.epos button.act { background: rgb(var(--blue)); }
+.epos button.act::before { background: #fff; }
 .etgl { position: relative; flex: none; width: 46px; height: 28px; border-radius: 99px; background: rgba(120, 120, 128, .32); transition: background .25s; }
 .etgl::after { content: ''; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .3s var(--snap); }
 .etgl.on { background: rgb(var(--green)); }
@@ -9252,6 +9324,11 @@ class GfcEditor extends HTMLElement {
         html += `<div class="ewid${manual ? '' : ' auto'}${card._M.widgets[k] ? '' : ' out'}${on ? ' sel' : ''}" data-k="wid" data-w="${esc(k)}" style="${pxBox(q)}"><span>${esc(own ? this._tileName(own) : t(`ed_tile_${k}`))}</span></div>`;
       }
     }
+    // room names: dragged anywhere in their room – with the devices all of them, with the rooms the selected one's
+    if (tool === 'devices' || (tool === 'rooms' && sel?.t === 'room' && !sel.quiet && !sel.fresh && !this._showUl() && !this._multiOn())) c.rooms.forEach((r, i) => {
+      const b = (tool === 'devices' || sel.i === i) && this._labelBox(i);
+      if (b) html += `<div class="elab" data-k="lab" data-i="${i}" style="${pxBox([b[0] - 5, b[1] - 3, b[2] + 5, b[3] + 3])}" title="${esc(t('ed_labelDrag'))}"></div>`;
+    });
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
     const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]]; };
@@ -9383,7 +9460,7 @@ class GfcEditor extends HTMLElement {
    * the room (or of the room's rectangle) it is over. Within a few screen pixels; null where nothing is near. */
   _mkSnap(p) {
     const card = this._card, tol = 7 / this._z(), xs = [], ys = [], s = this._s;
-    this._c.entities.forEach((e, i) => {
+    if (!this._bare()) this._c.entities.forEach((e, i) => {
       if (!e.at || (s?.t === 'ent' && s.i === i) || this._fxSel?.has(i)) return;
       const el = card?._mk?.[this._cid(e)];
       if (!el || el.classList.contains('hid')) return;
@@ -9497,6 +9574,11 @@ class GfcEditor extends HTMLElement {
     if (k === 'open') {
       pick({ t: 'open', k: el.dataset.o, i: +el.dataset.i }, 'openings');
       this._d = { ...base, mode: 'move-open', orig: normSeg(this._selObj()), tap: true };
+      return;
+    }
+    if (k === 'lab') {
+      const i = +el.dataset.i, b = this._labelBox(i);
+      this._d = { ...base, mode: 'move-lab', i, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
       return;
     }
     if (k === 'mk') {
@@ -9628,6 +9710,8 @@ class GfcEditor extends HTMLElement {
       const n = [r0(sn?.x ?? raw[0]), r0(sn?.y ?? raw[1])];
       if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
+    } else if (d.mode === 'move-lab') {
+      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey);
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
       const q = this._pt(e, true), o = d.orig, w = o[2] - o[0], h = o[3] - o[1], rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
@@ -9690,6 +9774,7 @@ class GfcEditor extends HTMLElement {
     if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
+    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) this._select({ t: 'room', i: d.i }, 'rooms'); return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
     if (d.mode === 'draw') {
       const R = this._drawRect;
@@ -10321,7 +10406,8 @@ const TYPICAL_FURN = {
 function typicalFurniture(room, kinds) {
   const R = room.rect, W = R[2] - R[0], H = R[3] - R[1], m = 12, snap = (v) => Math.round(v / 5) * 5;
   const lw = Math.min(170, W * 0.6), lh = Math.min(90, H * 0.35);
-  const busy = [room.label === 'bottom' ? [R[0], R[3] - lh, R[0] + lw, R[3]] : [R[0], R[1], R[0] + lw, R[1] + lh]];
+  const [px, py] = labelPos(room.label) || [-1, -1], at = labelAt(room, R) || [R[0] + ((px + 1) / 2) * W, R[1] + ((py + 1) / 2) * H];
+  const lx = clamp(at[0] - lw / 2, R[0], R[2] - lw), ly = clamp(at[1] - lh / 2, R[1], R[3] - lh), busy = [[lx, ly, lx + lw, ly + lh]];
   const free = (q) => q[0] >= R[0] + 5 && q[1] >= R[1] + 5 && q[2] <= R[2] - 5 && q[3] <= R[3] - 5
     && !busy.some((b) => q[0] < b[2] + 5 && q[2] > b[0] - 5 && q[1] < b[3] + 5 && q[3] > b[1] - 5);
   const spots = (where, w, h) => {
@@ -10732,8 +10818,8 @@ Object.assign(GfcEditor.prototype, {
     name.addEventListener('change', () => { if (!r.area && this._nameMatches(i).length) this._assignArea(i, this._nameMatches(i)[0][1]); });
     I.append(this._fieldEl(t('ed_name'), name));
     if (areas.length) I.append(this._el(`<p class="small">${esc(t(r.area ? 'ed_area_help' : 'ed_area_help0'))}</p>`));
-    I.append(this._fieldEl(t('ed_label'), this._segEl([['top', t('ed_top')], ['bottom', t('ed_bottom')]], r.label === 'bottom' ? 'bottom' : 'top', (v) => this._change(() => { if (v === 'bottom') r.label = 'bottom'; else delete r.label; }, { keepSel: true }))));
     this._roomIconFields(I, r);
+    this._roomLabelFields(I, r);
     const R = r.rect;
     const wI = this._inp(((R[2] - R[0]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r0(R[0] + v * 100), R[3]]; }, { num: true, type: 'number', step: '0.05' });
     const hI = this._inp(((R[3] - R[1]) / 100).toFixed(2), (v) => { if (v > 0.3) r.rect = [R[0], R[1], r.rect[2], r0(R[1] + v * 100)]; }, { num: true, type: 'number', step: '0.05' });
@@ -11190,6 +11276,7 @@ Object.assign(GfcEditor.prototype, {
       grid.append(b);
     }
     I.append(this._fieldEl(t('ed_icon'), grid));
+    if (this._s?.t === 'ent') this._sizeField(I, t('ed_buttonSize'), e, 'size', 1);
     this._mdiField(I, e.icon, (v) => { if (v) e.icon = v; else delete e.icon; }, st?.attributes?.icon);
     // window / door contact: on its window – automatic, always or never
     const d = domainOf(e.entity);
@@ -11451,6 +11538,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
+    this._sizeSettings(I, c);
     I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
@@ -12080,7 +12168,8 @@ function readPlanData(o) {
     if (!rect) return null;
     const room = { id: String(r.id || slug(r.name) || `room_${i + 1}`), name: String(r.name || `Room ${i + 1}`), rect: rect.map(r0) };
     if (r.area) room.area = String(r.area);
-    if (r.label === 'bottom') room.label = 'bottom';
+    if ((labelPos(r.label) && r.label !== 'top') || labelAt(r, rect)) room.label = r.label;
+    for (const k of ['label_size', 'icon_size']) if (+r[k] > 0) room[k] = +r[k];
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
     if (furn.length) room.furniture = furn;
     return room;
@@ -12088,7 +12177,7 @@ function readPlanData(o) {
   if (!rooms.length) return null;
   const segs = (k) => (Array.isArray(o[k]) ? o[k] : []).map(normSeg).filter(Boolean).map((s) => s.map(r0));
   const ents = (Array.isArray(o.entities) ? o.entities : []).map(normEntity).filter(Boolean)
-    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; return x; });
+    .map((e) => { const x = { entity: e.entity }; if (e.at) x.at = e.at.map(r0); if (e.icon) x.icon = e.icon; if (e.name) x.name = e.name; if (e.watt) x.watt = e.watt; if (e.beams) x.beams = e.beams; if (e.size !== 1) x.size = e.size; return x; });
   // where the lamps, the TV … are – they go onto the matching devices of the room's area later
   const hints = (Array.isArray(o.devices) ? o.devices : []).map((x) => {
     const kind = HINT_KINDS[slug(x?.kind)], at = Array.isArray(x?.at) && x.at.length >= 2 && x.at.slice(0, 2).every(Number.isFinite) ? x.at.slice(0, 2).map(r0) : null;
@@ -13524,6 +13613,103 @@ Object.assign(STR.de, {
   ed_stripHelp: 'Zeigt an / aus und die laufende Szene. Ein Tipp bietet Ausschalten und die Szenen an. Sie darf außerhalb der Räume stehen.',
   ed_lightScenes: 'Goldene Stunden und Entspannen für Lichter',
   ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, startet das Einschalten eines Lichts dieses Skript für den ganzen Raum. Ein Tipp auf ein Licht, das an ist, bietet Aus, Goldene Stunden und Entspannen.',
+});
+
+/* ================================================================== Floor plan editor: place of the room name, sizes
+ * A room's name and icon can sit in nine places of the room (`label`); name, icon and the devices' buttons have sizes:
+ * for all of them in the settings (`label_size`, `icon_size`, `button_size`), and per room / device. */
+
+Object.assign(STR.en, {
+  ed_labelPos: 'Position of name / icon', ed_labelPosHelp: 'Pick a place, or drag the name on the plan to anywhere in the room (under Devices too, where you see the lights).', ed_labelDrag: 'Drag to move the room name · tap for the room\'s settings', ed_labelPosTurned: 'The plan is turned here, and the names turn with it.',
+  ed_pos: { 'top left': 'Top left', 'top center': 'Top center', 'top right': 'Top right', left: 'Left', center: 'Center', right: 'Right', 'bottom left': 'Bottom left', 'bottom center': 'Bottom center', 'bottom right': 'Bottom right' },
+  ed_labelSize: 'Font size', ed_iconSize: 'Icon size', ed_buttonSize: 'Button size', ed_sizeReset: 'Back to normal', ed_sizeRoomHelp: 'For all rooms at once: Settings.',
+  ed_sizes: 'Sizes', ed_allLabels: 'Room names (font size)', ed_allIcons: 'Room icons', ed_allButtons: 'Lights and devices',
+  ed_sizesHelp: 'For all floors. A room with its own size keeps it; a device\'s own size is added on top. Buttons too large for their spot move apart a little.',
+});
+Object.assign(STR.de, {
+  ed_labelPos: 'Position von Name / Symbol', ed_labelPosHelp: 'Wähle einen Platz oder ziehe den Namen auf dem Plan an eine beliebige Stelle im Raum (auch unter Geräte, wo du die Lichter siehst).', ed_labelDrag: 'Ziehen = Raumname verschieben · antippen = Einstellungen des Raums', ed_labelPosTurned: 'Der Plan ist hier gedreht, und die Namen drehen sich mit.',
+  ed_pos: { 'top left': 'Oben links', 'top center': 'Oben mittig', 'top right': 'Oben rechts', left: 'Links', center: 'Mitte', right: 'Rechts', 'bottom left': 'Unten links', 'bottom center': 'Unten mittig', 'bottom right': 'Unten rechts' },
+  ed_labelSize: 'Schriftgröße', ed_iconSize: 'Symbolgröße', ed_buttonSize: 'Knopfgröße', ed_sizeReset: 'Zurück auf normal', ed_sizeRoomHelp: 'Für alle Räume auf einmal: Einstellungen.',
+  ed_sizes: 'Größen', ed_allLabels: 'Raumnamen (Schriftgröße)', ed_allIcons: 'Raumsymbole', ed_allButtons: 'Lichter und Geräte',
+  ed_sizesHelp: 'Für alle Etagen. Ein Raum mit eigener Größe behält sie, die eines Geräts kommt zu dieser dazu. Sehr große Knöpfe, die sich verdecken würden, rücken etwas auseinander.',
+});
+
+Object.assign(GfcEditor.prototype, {
+  /* a slider for a size factor in `o[key]`; the percentage beside it goes back to the usual size */
+  _sizeField(I, label, o, key, dflt) {
+    const box = mk('div', 'esize'), rg = mk('input', 'erange'), b = mk('button');
+    rg.type = 'range'; rg.min = '50'; rg.max = '250'; rg.step = '5';
+    rg.setAttribute('aria-label', label);
+    b.title = t('ed_sizeReset');
+    const show = () => {
+      const v = Math.round(sizeOf(o[key], dflt) * 100);
+      rg.value = String(v); b.textContent = `${v} %`; b.classList.toggle('own', +o[key] > 0);
+    };
+    let snapped = false;
+    rg.addEventListener('input', () => {
+      if (!snapped) { this._snap(); snapped = true; }
+      const v = +rg.value / 100;
+      if (v === dflt) delete o[key]; else o[key] = v;
+      show(); this._draw();
+    });
+    rg.addEventListener('change', () => { snapped = false; });
+    b.addEventListener('click', () => { if (o[key] != null) { this._change(() => { delete o[key]; }, { keepSel: true, panel: false }); show(); } });
+    show();
+    box.append(rg, b);
+    I.append(this._fieldEl(label, box));
+  },
+
+  /* where the live card shows a room's name and icon (without the line under them) */
+  _labelBox(i) {
+    const card = this._card, id = card?._M?.rooms[i]?.id, el = id != null && card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rl b`);
+    if (!el) return null;
+    const q = document.createRange();
+    q.selectNodeContents(el);
+    const b = this._cardBox(q);
+    return b && b[3] > b[1] ? b : null;
+  },
+  /* the middle of a room's name to a point of the plan; it snaps to the middle of the room and to buttons (⌥ / Alt: freely) */
+  _moveLabel(i, pt, free) {
+    const r = this._c.rooms[i], R = r.rect, B = bboxOf([R, ...(r.parts || [])]);
+    const raw = [clamp(pt[0], B[0], B[2]), clamp(pt[1], B[1], B[3])], sn = free ? null : this._mkSnap(raw);
+    if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
+    const f = (v, a, b) => +((v - a) / (b - a)).toFixed(3);
+    r.label = [f(sn?.x ?? raw[0], R[0], R[2]), f(sn?.y ?? raw[1], R[1], R[3])];
+  },
+
+  /* the room's name / icon: one of nine places as seen in this view (a turned phone plan turns them), and sizes */
+  _roomLabelFields(I, r) {
+    const c = this._c, M = this._card?._M, dir = M?.rot || 0;
+    const only = !!r.icon && (r.label_mode === 'icon' || (r.label_mode !== 'name' && !String(r.name ?? '').trim()));
+    const usual = only ? 'center' : 'top left', pos = roomPos(r, only), cur = Array.isArray(r.label) ? '' : pos ? labelPosName(rotPos(pos, dir)) : usual;
+    const g = mk('div', 'epos');
+    for (const y of [-1, 0, 1]) for (const x of [-1, 0, 1]) {
+      const n = labelPosName([x, y]), b = mk('button', n === cur ? 'act' : '');
+      b.title = t('ed_pos')[n];
+      b.setAttribute('aria-label', b.title);
+      b.setAttribute('aria-pressed', String(n === cur));
+      b.addEventListener('click', () => {
+        if (n === cur) return;
+        const v = labelPosName(rotPos([x, y], -dir));
+        this._change(() => { if (v === usual) delete r.label; else r.label = v; }, { keepSel: true });
+      });
+      g.append(b);
+    }
+    I.append(this._fieldEl(t('ed_labelPos'), g));
+    I.append(this._el(`<p class="small">${esc(t('ed_labelPosHelp'))}</p>`));
+    if (dir) I.append(this._el(`<p class="small">${esc(t('ed_labelPosTurned'))}</p>`));
+    if (!only) this._sizeField(I, t('ed_labelSize'), r, 'label_size', sizeOf(c.label_size));
+    if (r.icon && r.label_mode !== 'name') this._sizeField(I, t('ed_iconSize'), r, 'icon_size', sizeOf(c.icon_size));
+    I.append(this._el(`<p class="small">${esc(t('ed_sizeRoomHelp'))}</p>`));
+  },
+
+  _sizeSettings(I, c) {
+    I.append(this._el(`<h3>${esc(t('ed_sizes'))}</h3>`));
+    this._sizeField(I, t('ed_allLabels'), c, 'label_size', 1);
+    this._sizeField(I, t('ed_allIcons'), c, 'icon_size', 1);
+    this._sizeField(I, t('ed_allButtons'), c, 'button_size', 1);
+    I.append(this._el(`<p class="small">${esc(t('ed_sizesHelp'))}</p>`));
+  },
 });
 
 /* ================================================================== Registration */

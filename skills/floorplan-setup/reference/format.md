@@ -31,7 +31,7 @@ right and y downwards. The origin is the top-left corner of the rooms.
 | `scale` | `measured` (from a printed dimension or area) or `estimated`. If estimated, the editor asks for one real length. |
 | `rooms[].name` | Room name as written in the plan, without areas or numbers |
 | `rooms[].rect` | `[x1, y1, x2, y2]` of the room. Neighbouring rooms share the same wall coordinate, with no gap and no overlap. |
-| `rooms[].label` | `bottom` puts the room name at the bottom (when the top-left corner is crowded) |
+| `rooms[].label` | `bottom` puts the room name at the bottom (when the top-left corner is crowded); also `top right`, `center`, `right` … |
 | `rooms[].furniture` | `[x1, y1, x2, y2, kind]` inside the room |
 | `windows` | Segments on outer walls: `[x1, y, x2, y]` or `[x, y1, x, y2]` |
 | `doors` | Passages on the wall between two rooms (80–100 cm) |
