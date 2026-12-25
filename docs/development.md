@@ -29,6 +29,7 @@ python3 tools/build.py 0.2.0    # with a version
 | `src/04-model.js` | config → geometry, layers, automatic tile layout, room graph for the robot |
 | `src/04c-auto-lights.js` | lights new in Home Assistant that come onto the plan by themselves |
 | `src/04d-light-scenes.js` | Golden hours and Relax: finds a room's “… Daylight” script and “… Relax” scene |
+| `src/04e-light-strip.js`, `04f-scene-images.js`, `16-light-strip.js` | light strips: room on the plan, scene symbols and pictures, button and scene menu |
 | `src/05-styles.js` | all styles (everything scales with `--u`) |
 | `src/06-card.js` … `12-mobile.js` | card, pop-ups, climate, covers, other devices, vacuum, phone layout |
 | `src/20-…27-editor*.js` | floor plan editor, room detection, card editor for Home Assistant, import, actions and own tiles |

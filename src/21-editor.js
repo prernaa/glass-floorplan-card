@@ -467,7 +467,11 @@ class GfcEditor extends HTMLElement {
     c.layout = this._mode === 'phone' || c.layout === 'mobile' ? 'mobile' : 'desktop';
     delete c.underlay;
     // the same outline as on the dashboard: all floors at one scale
-    if (this._fls?.length > 1 && c.floor_scale !== 'own') c._floorRects = floorsRects(this._fls.filter((f) => f.id !== this._fl).map((f) => f.rooms || []));
+    if (this._fls?.length > 1 && c.floor_scale !== 'own') {
+      const others = this._fls.filter((f) => f.id !== this._fl);
+      c._floorRects = floorsRects(others.map((f) => f.rooms || []));
+      c._floorStrips = stripsOf(others.map((f) => f.entities || []));
+    }
     return c;
   }
   /* The visible part of the plan is exactly the card's own – except: fixed while something is dragged, and the
@@ -685,7 +689,7 @@ class GfcEditor extends HTMLElement {
     }
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
-    const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0]]; };
+    const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]]; };
     // a window / door contact: on the middle of its window
     const onWin = (eid) => {
       const el = !this._bare() && [...(card?.shadowRoot?.querySelectorAll('.wsn') || [])].find((x) => x.dataset.s.split(' ').includes(eid)), b = el && this._cardBox(el);
@@ -694,11 +698,13 @@ class GfcEditor extends HTMLElement {
     if (!this._bare()) c.entities.forEach((e, i) => {
       const on = (sel?.t === 'ent' && sel.i === i) || !!this._fxSel?.has(i), m = e.at && (onCard(card?._mk?.[this._cid(e)]) || onWin(e.entity));
       // a selected device without a button there (plan: false, another layer) is shown where it is
-      const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
+      const [x, y, w, h] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
-      const out = !c.rooms.some((r) => inRoomCfg(r, e.at));
+      // a light strip: as wide as its button, and it may stand outside the rooms
+      const strip = +e.width > 0 && h;
+      const out = !strip && !c.rooms.some((r) => inRoomCfg(r, e.at));
       const fx = fxMembers(e);
-      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
+      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px${strip ? `;height:${h.toFixed(1)}px;margin-top:${(-h / 2).toFixed(1)}px;border-radius:999px` : ''}" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
     if (c.door?.at && (dm || sel?.t === 'door')) {

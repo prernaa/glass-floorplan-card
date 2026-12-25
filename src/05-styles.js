@@ -211,6 +211,34 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on > ha-icon, .dev.on > ha-state-icon { color: rgba(10, 24, 60, .88); }
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
 .lamp.na, .dev.na { opacity: .45; }
+/* a light strip: a wide pill with symbol, name and running scene (upright on a turned plan) */
+.lamp.wide { --ls: max(34px, calc(52 * var(--u))); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: calc(var(--ls) * .24); padding: 0 calc(var(--ls) * .4); }
+.lamp.wide.up { width: var(--ls); height: var(--wl); margin: calc(var(--wl) / -2) 0 0 calc(var(--ls) / -2); flex-direction: column; padding: calc(var(--ls) * .4) 0; }
+.lamp.wide > .disc, .lamp.wide > .rip { border-radius: 999px; }
+.lamp.wide > .halo { inset: calc(var(--ls) * -.5); border-radius: 999px; background: rgba(var(--c), .3); filter: blur(calc(var(--ls) * .3)); }
+.lamp.wide > .ring { display: none; }
+.lamp.wide > .wic { position: relative; border-radius: 0; flex: none; display: grid; place-items: center; width: calc(var(--ls) * .66); height: calc(var(--ls) * .66); font-size: calc(var(--ls) * .54); --mdc-icon-size: calc(var(--ls) * .54); transition: color .3s; }
+.lamp.wide > .wic .ic { stroke-width: 1.95; }
+.lamp.wide > .wic ha-icon { color: inherit; }
+.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: max(12px, calc(17 * var(--u))); letter-spacing: -.01em; transition: color .3s; }
+.lamp.wide .wtx b { flex: none; font-weight: 650; }
+.lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
+.lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
+.lamp.wide.up .wtx small { min-height: 0; }
+.lamp.wide.on > .wic, .lamp.wide.on > .wtx { color: rgba(44, 30, 2, .9); }
+.lamp.wide.on > .wic .ic { --ip: currentColor; }
+.lamp.wide.on.dk > .wic, .lamp.wide.on.dk > .wtx { color: #fff; }
+.lamp.wide:hover { transform: scale(1.02); }
+.lamp.wide.pressed { transform: scale(.98); }
+.lamp.wide.hid { transform: scale(.9); }
+.scim { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.scim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+/* (Govee's pictures have a little empty space below the round icon) */
+.scim img { transform: translateY(4%) scale(1.08); }
+.lamp.wide > .wic:has(.scim img) { width: calc(var(--ls) * .76); height: calc(var(--ls) * .76); }
+.scim img ~ * { visibility: hidden; }
+.mi .mic:has(.scim img) { background: none; box-shadow: none; }
 .lamp:hover, .dev:hover { transform: scale(1.08); }
 .lamp.pressed, .dev.pressed { transform: scale(.9); transition-duration: .12s; }
 .lamp .rip, .dev .rip { inset: 0; border: 1.5px solid rgba(var(--c), .9); box-shadow: 0 0 calc(var(--ls) * .25) rgba(var(--c), .5), inset 0 0 calc(var(--ls) * .2) rgba(var(--c), .35); opacity: 0; }
@@ -755,6 +783,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .mseg button.act { color: var(--t1); }
 .mseg .knob { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 8px; background: rgba(255, 255, 255, .17);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); transform: translateX(calc(100% * var(--i, 0))); transition: transform var(--sp-ms) var(--sp); }
+.mi[hidden], .mh[hidden] { display: none; }
+.mfind { position: sticky; top: 0; z-index: 2; display: block; width: calc(100% - 12px); height: 38px; margin: 4px 6px 6px; padding: 0 12px; box-sizing: border-box; border: 0; border-radius: 11px; outline: none; font: inherit; font-size: 16px; color: var(--t1);
+  background: rgba(78, 78, 86, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.mfind::placeholder { color: var(--t3); }
 .mnote { padding: 8px 12px 6px; font-size: 12px; line-height: 1.4; color: var(--t3); }
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 

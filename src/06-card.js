@@ -147,6 +147,8 @@ class GlassFloorplanCard extends HTMLElement {
     const th = this._config?.theme || 'dark';
     const dm = this._hass?.themes?.darkMode;
     const light = th === 'light' || (th === 'auto' && (dm != null ? !dm : !matchMedia('(prefers-color-scheme: dark)').matches));
+    // (pictures of light scenes differ between the themes: draw everything again)
+    if (this._root.classList.contains('lt') !== light) this._last = {};
     this._root.classList.toggle('lt', light);
   }
 
@@ -392,6 +394,7 @@ class GlassFloorplanCard extends HTMLElement {
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
     const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    if (e.kind === 'light' && e.width && !tile) return this._stripHtml(e, open);
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -451,7 +454,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); (e.members || []).forEach((m) => ids.add(m)); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -551,6 +554,8 @@ class GlassFloorplanCard extends HTMLElement {
     for (const [eid, el] of Object.entries(this._mk)) {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
+      // a light strip stays where it was put, at full size
+      if (e.width) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room], cl = el.classList;
       // full size in cm (as in the styles: 52, 50 or 44 × --u)
@@ -672,6 +677,7 @@ class GlassFloorplanCard extends HTMLElement {
   _markerTap(e, el) { this._act(e.tap, { entity: e.entity, el, name: this._name(e), own: () => this._markerOwn(e, el) }); }
   _markerOwn(e, el) {
     const d = domainOf(e.entity);
+    if (e.kind === 'light' && e.width) { this._stripMenu(e, el); return; }
     if (e.kind === 'light') { this._toggleLamp(e); return; }
     if (e.kind === 'cover') { this._hideTip(); this._coverToggle(e.entity); this._ripple(el); return; }
     if (e.kind === 'media' || e.kind === 'climate' || d === 'lock' || d === 'sensor' || d === 'binary_sensor' || d === 'camera' || d === 'alarm_control_panel') {
@@ -800,6 +806,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._switchLamp(l, want, from);
   }
   _switchLamp(l, want, from) {
+    if (!want && this._stripPick) delete this._stripPick[l.entity];
     const st = this._hass.states[l.entity];
     this._optimistic[l.entity] = { on: want, until: Date.now() + 2500 };
     this._kickOptimistic();
@@ -877,6 +884,7 @@ class GlassFloorplanCard extends HTMLElement {
   _valueText(e) {
     const st = this._st(e.entity), d = domainOf(e.entity);
     if (unavailable(st)) return t('offline');
+    if (e.kind === 'light' && e.width) return this._stripText(e);
     if (e.kind === 'light') return isOn(st) ? (dimmable(st) ? `${briPct(st)} %` : t('on')) : t('off');
     if (e.kind === 'media') return this._mediaLabel(st);
     if (e.kind === 'cover') return this._coverText(st);
@@ -1017,6 +1025,7 @@ class GlassFloorplanCard extends HTMLElement {
     c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
     c.style.opacity = on && dim ? '1' : '0';
     el.setAttribute('aria-pressed', on);
+    if (l.width && el.classList.contains('wide')) this._updStripEl(l, el);
     if (on && !wasOn && this._shown) this._ignite(el);
   }
 
@@ -1038,7 +1047,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       if (!el) { if (e.kind === 'cover') this._updCoverWindows(e); continue; }
-      this._updDevEl(e, el);
+      // (a light strip keeps the light's own colour, set in _updLights)
+      if (!e.width) this._updDevEl(e, el);
     }
     this._updOpenings();
     // front door: shows as opened for a minute

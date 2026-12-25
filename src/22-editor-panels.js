@@ -838,6 +838,13 @@ Object.assign(GfcEditor.prototype, {
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
+      const wide = +e.width > 0;
+      I.append(this._fieldEl(t('ed_strip'), this._tglEl(wide, (on) => this._change(() => { if (on) e.width = 400; else delete e.width; }, { keepSel: true })), true));
+      if (wide) {
+        I.append(this._fieldEl(t('ed_stripWidth'), this._inp(e.width, (v) => { if (v >= 60) e.width = Math.min(5000, Math.round(v)); }, { num: true, type: 'number', placeholder: '400' }), true));
+        I.append(this._fieldEl(t('ed_stripScene'), this._drop(this._entityOptions((id) => domainOf(id) === 'select', t('ed_stripEffects')), e.scene, (v) => { if (v) e.scene = v; else delete e.scene; })));
+        I.append(this._el(`<p class="small">${esc(t('ed_stripHelp'))}</p>`));
+      }
       I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3']], String(e.beams || 0), (v) => this._change(() => { if (+v) e.beams = +v; else delete e.beams; }, { keepSel: true }))));
       if (!hasColor(st) && !hasTemp(st)) I.append(this._fieldEl(t('ed_kelvin'), this._inp(e.kelvin ?? '', (v) => { if (v >= 1500 && v <= 9000) e.kelvin = v; else delete e.kelvin; }, { num: true, type: 'number', placeholder: '2700' }), true));
       I.append(this._fieldEl(t('ed_planButton'), this._tglEl(e.plan !== false, (on) => this._change(() => { if (on) delete e.plan; else e.plan = false; }, { keepSel: true })), true));

@@ -151,7 +151,7 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
-    plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    plan: e.plan !== false, width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
@@ -281,6 +281,7 @@ function rotateModel(M, dir) {
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   if (M.box) M.box = R(M.box);
   M.ghost = (M.ghost || []).map(R);
+  for (const s of M.ghostStrips || []) s.at = P(s.at);
   M.rot = dir;
 }
 
@@ -318,7 +319,11 @@ function configForFloor(cfg, id) {
   for (const k of FLOOR_PLAN_KEYS) delete out[k];
   if (f !== fl[0]) for (const k of FLOOR_FIRST_ONLY) delete out[k];
   for (const [k, v] of Object.entries(f)) if (!FLOOR_META.includes(k)) out[k] = v;
-  if (fl.length > 1 && cfg.floor_scale !== 'own') out._floorRects = floorsRects(fl.filter((x) => x !== f).map((x) => (Array.isArray(x.rooms) ? x.rooms : [])));
+  if (fl.length > 1 && cfg.floor_scale !== 'own') {
+    const others = fl.filter((x) => x !== f);
+    out._floorRects = floorsRects(others.map((x) => (Array.isArray(x.rooms) ? x.rooms : [])));
+    out._floorStrips = stripsOf(others.map((x) => (Array.isArray(x.entities) ? x.entities : [])));
+  }
   return out;
 }
 
@@ -364,6 +369,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'
   const own = bboxOf(rooms.map((r) => r.r));
   M.ghost = own && Array.isArray(cfg._floorRects) ? cfg._floorRects.map(normRect).filter(Boolean) : [];
+  M.ghostStrips = own && Array.isArray(cfg._floorStrips) ? cfg._floorStrips.map((s) => ({ ...s })) : [];
   M.box = M.ghost.length ? bboxOf([own, ...M.ghost]) : null;
   const landscape = (() => { const B = M.box || own; return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
@@ -412,6 +418,8 @@ function finishModel(M, hass, mobile) {
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
   const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
+  // light strips may stand outside the rooms: the plan makes room for them (on every floor, so the scale stays the same)
+  for (const s of [...M.ents.filter((e) => e.width && e.at && e.plan), ...(M.ghostStrips || [])]) all.push(stripRect(s.at, s.width, D, !!M.rot));
   const U = bboxOf(all), m = 6 * D;
   M.stage = { x: U[0] - m, y: U[1] - m, w: U[2] - U[0] + 2 * m, h: U[3] - U[1] + 2 * m };
 }
