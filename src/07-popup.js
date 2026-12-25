@@ -414,6 +414,11 @@ Object.assign(GlassFloorplanCard.prototype, {
     const tb = el.querySelector('.tb'), tv = el.querySelector('.tv');
     const st = () => this._st(l.entity);
     let down = false, moved = false, held = false, holdT = 0, sy = 0, start = 0, v = 0, sent = 0;
+    const tap = () => {
+      if (lightScenesFor(this._config, this._hass, l.entity)) this._toggleLamp(l, tb);
+      else if (l.group) this._toggle(l.entity);
+      else this._toggleLamp(l);
+    };
     const show = (val, on) => { tb.style.setProperty('--v', `${val}%`); tb.classList.toggle('on', on); tb.classList.toggle('lo', val < 22); };
     // press and hold (without dragging) → hold_action, else the device page in Home Assistant
     const hold = () => { held = true; down = false; tb.classList.remove('pressed', 'drag'); this._holdDevice(l.entity, tb); };
@@ -445,13 +450,12 @@ Object.assign(GlassFloorplanCard.prototype, {
       tb.classList.remove('pressed', 'drag');
       if (!go) return;
       if (moved) this._setBri(l.entity, v);
-      else if (l.group) this._toggle(l.entity);
-      else this._toggleLamp(l);
+      else tap();
     };
     tb.addEventListener('pointerup', () => end(true));
     tb.addEventListener('pointercancel', () => end(false));
     tb.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (l.group) this._toggle(l.entity); else this._toggleLamp(l); return; }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); return; }
       const d = { ArrowUp: 10, ArrowRight: 10, ArrowDown: -10, ArrowLeft: -10 }[e.key];
       if (d && dimmable(st())) { e.preventDefault(); this._setBri(l.entity, clamp(briPct(st()) + d, 0, 100)); }
     });

@@ -73,6 +73,15 @@ A light that is new in Home Assistant shows up on the plan by itself, in a free 
 
 A light or device that should never come onto the plan by itself – a camera's status LED or floodlight, say – gets the Home Assistant label `hidden_floor_plan` (on the entity or on its device). It is then left out of the lights that show up by themselves, the devices placed when a room's area is linked, and the editor's *Add all* button. It still appears in the editor's list and can be placed by hand.
 
+## Golden hours and Relax
+
+A room gets these when its Home Assistant area has a script whose name ends in *Daylight*, e.g. *Kitchen Daylight* (for instance one that starts the *Golden hours* scene of a Hue room):
+
+- **Turning a light on** by tapping it – on the plan, in a room's pop-up or with a button on a tile – runs the script, so the whole room comes on in Golden hours.
+- **Tapping a light that is on** asks: *Off* (only this light), *Golden hours* (runs the script) or *Relax* (the scene in the same area whose name ends in *Relax*; without one the choice is left out).
+
+Nothing has to be set in the card: give another area such a script and its lights work the same way. The light's own area in Home Assistant counts, not the room it is drawn in. To change a single light only, drag its slider in the room's pop-up. Rooms without the script keep plain on / off. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) switches it off everywhere.
+
 ## Fixtures: several bulbs as one lamp
 
 A ceiling light with three smart bulbs can be one button on the plan. In the editor, Shift-click (or ⌘ / Ctrl-click) the bulbs on the plan, or select one bulb and use *Merge with other bulbs* on a touch screen, then click **Merge into one fixture**. The first bulb keeps its place (moved to the middle of them all) and its settings. **Split into single bulbs** in its settings puts them back; *Add bulbs* and the ✕ on a bulb change it.
@@ -218,6 +227,7 @@ tiles:                     # own tiles
     size: [1, 1]
 modes_label: Dashboard mode
 theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
+light_scenes: true         # Golden hours / Relax in rooms with a "… Daylight" script; false = plain on / off
 room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
 layer_card: false          # hides the layer card (Mode / All off); weather: false and indoor: false hide those tiles
 layout: auto               # auto | desktop | mobile

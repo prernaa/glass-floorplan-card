@@ -789,13 +789,47 @@ class GlassFloorplanCard extends HTMLElement {
   _toggleLamp(l, from) {
     const st = this._hass.states[l.entity];
     if (unavailable(st)) { this._toast(t('notReachable', this._name(l))); return; }
-    const want = !isOn(st);
+    const want = !isOn(st), sc = lightScenesFor(this._config, this._hass, l.entity);
+    if (sc) {
+      const at = from || this._mk[l.entity];
+      if (want) this._runLightScene(l, sc, 'golden', from);
+      else if (this._menuAnchor === at && this._menu.classList.contains('open')) this._closeMenu();
+      else this._openLightMenu(l, sc, from);
+      return;
+    }
+    this._switchLamp(l, want, from);
+  }
+  _switchLamp(l, want, from) {
+    const st = this._hass.states[l.entity];
     this._optimistic[l.entity] = { on: want, until: Date.now() + 2500 };
     this._kickOptimistic();
     const el = from || this._mk[l.entity];
     if (want && el) this._ignite(el); else if (from) this._ripple(from);
     if (el && !from) this._showTip(el, this._name(l), want ? (dimmable(st) && st.attributes.brightness ? `${Math.round(st.attributes.brightness / 2.55)} %` : t('on')) : t('off'));
     this._call('light', want ? 'turn_on' : 'turn_off', { entity_id: l.entity }).catch(() => { this._optimistic = {}; this._update(true); });
+  }
+
+  /* Golden hours or Relax for the whole room of a light (see 04d) */
+  _runLightScene(l, sc, which, from) {
+    const until = Date.now() + 2500, S = this._hass.states;
+    for (const e of this._M.ents) if (e.kind === 'light' && !unavailable(S[e.entity]) && lightArea(this._hass, e.entity) === sc.area) this._optimistic[e.entity] = { on: true, until };
+    this._optimistic[l.entity] = { on: true, until };
+    this._kickOptimistic();
+    const el = from || this._mk[l.entity];
+    if (el) this._ignite(el);
+    if (el && !from) this._showTip(el, this._name(l), t(which === 'relax' ? 'relax' : 'goldenHours'));
+    const eid = which === 'relax' ? sc.relax : sc.golden;
+    this._call(domainOf(eid), 'turn_on', { entity_id: eid }).catch(() => { this._optimistic = {}; this._update(true); });
+  }
+  _openLightMenu(l, sc, from) {
+    const el = from || this._mk[l.entity];
+    this._hideTip();
+    this._openMenu(el?.isConnected ? el : this._root, [
+      { head: this._name(l) },
+      { label: t('off'), icon: 'power', onClick: () => this._switchLamp(l, false, from) },
+      { label: t('goldenHours'), sub: t('wholeRoom'), icon: 'sunset', onClick: () => this._runLightScene(l, sc, 'golden', from) },
+      ...(sc.relax ? [{ label: t('relax'), sub: t('wholeRoom'), icon: 'candle', onClick: () => this._runLightScene(l, sc, 'relax', from) }] : []),
+    ]);
   }
 
   /* Switch-on effect: the disc springs, a soft ring of light runs outwards */
