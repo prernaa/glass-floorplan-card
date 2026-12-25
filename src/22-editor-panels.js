@@ -1081,6 +1081,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
+    this._roomIconLook(I, c);
     this._sizeSettings(I, c);
     I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));

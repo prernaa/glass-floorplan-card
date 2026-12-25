@@ -73,6 +73,8 @@ A room's settings have nine places for its name and icon: the corners, the sides
 
 *Font size* and *Icon size* are in the room's settings, *Button size* in a light's or device's. For all of them at once, on every floor, use *Settings → Sizes*. Lights still get smaller by themselves on a crowded floor so that they don't cover each other; your size is applied on top.
 
+Room icons are square colored signs, so they are not mistaken for the round buttons of lights and devices. *Settings → Look of room icons* changes that to a colored or a plain icon, and picks the color.
+
 ## Lights added to Home Assistant later
 
 A light that is new in Home Assistant shows up on the plan by itself, in a free spot of the room linked to its area. It does not have to be placed in the editor, and nothing is written to the configuration. Drag it from the list in the editor to fix its position. Only lights that are on none of the floors yet are added, and no groups (Hue rooms and zones included), hidden or diagnostic lights. A light you delete in the editor stays away (`auto_lights_off` on its floor). `auto_lights: false` on the card switches all this off.
@@ -254,6 +256,8 @@ modes_label: Dashboard mode
 theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
 light_scenes: true         # Golden hours / Relax in rooms with a "… Daylight" script; false = plain on / off
 room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
+room_icon_style: sign      # look of the room icons: sign (default, a square colored sign) | color (only the icon) | plain
+room_icon_color: "#2a9d8f" # its color
 label_size: 1.1            # font size of all room names; icon_size: the room icons; button_size: the lights and devices
 icon_size: 1.2             # (1 = normal, 0.5 – 3; a room's own label_size / icon_size wins)
 button_size: 1.2

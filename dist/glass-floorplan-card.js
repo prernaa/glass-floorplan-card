@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.9';
+const VERSION = '0.6.3-prerna.10';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -616,6 +616,17 @@ const roomPos = (r, iconOnly) => (r.label === 'top' || (iconOnly && r.label === 
  * and grows with the room → a point of the plan */
 const labelAt = (r, rect) => (Array.isArray(r.label) && r.label.length === 2 && r.label.every(Number.isFinite)
   ? [rect[0] + r.label[0] * (rect[2] - rect[0]), rect[1] + r.label[1] * (rect[3] - rect[1])] : null);
+/* The look of the room icons (`room_icon_style`, `room_icon_color`): a square sign in a color, unlike the round buttons of
+ * the lights; only the icon in that color; or plain. Yellow and blue are left to lights and devices that are on. */
+const ROOM_ICON_STYLES = ['sign', 'color', 'plain'];
+const ROOM_ICON_COLORS = ['#2a9d8f', '#7a5af0', '#c2508f', '#c0563a', '#4a9150', '#64707f'];
+const roomIconStyle = (cfg) => (ROOM_ICON_STYLES.includes(cfg?.room_icon_style) ? cfg.room_icon_style : 'sign');
+function roomIconVars(cfg) {
+  const c = hexRgb(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cfg?.room_icon_color || '') ? cfg.room_icon_color : ROOM_ICON_COLORS[0]);
+  const mix = (to, k) => c.map((v) => Math.round(v + (to - v) * k)).join(',');
+  // --rcf on the sign, --rcl / --rcd: the icon alone, on the dark / light look
+  return `--rc:rgb(${c.join(',')});--rcf:${relLum(c) > 0.45 ? '#1c1c1e' : '#fff'};--rcl:rgb(${mix(255, 0.35)});--rcd:rgb(${mix(0, 0.15)});`;
+}
 /* a size factor: 1 = normal */
 const sizeOf = (v, dflt = 1) => (+v > 0 ? clamp(+v, 0.5, 3) : dflt);
 /* Own tiles: a few values (the first one large), buttons like the devices on the plan, or any Home Assistant card in a
@@ -1758,6 +1769,15 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: calc(max(10.5px, calc(14 * var(--u))) * var(--nf, 1)); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
+/* the look of room icons: a square sign, or just a color */
+.ri-sign .rl b .rli { width: 1em; height: 1em; border-radius: 24%; background: var(--rc); color: var(--rcf); text-shadow: none; }
+.ri-sign .rl b .rli .ic, .ri-sign .rl b .rli ha-icon { font-size: .7em; --mdc-icon-size: 1em; }
+.ri-sign .room:not(.ico) .rl b .rli { font-size: min(calc(1.5em * var(--ri, 1) / var(--nf, 1)), calc(40cqw * var(--ri, 1)), 80cqw); vertical-align: -.32em; }
+@container (max-width: 72px) { .ri-sign .room.bo .rl b .rli { font-size: var(--rif); } }
+.ri-color .rl b .rli { color: var(--rcl); }
+.lt.ri-color .rl b .rli { color: var(--rcd); }
+.ri-sign .rl b .rli .ic, .ri-color .rl b .rli .ic { --ip: currentColor; }
+.ri-sign .rl b .rli ha-icon, .ri-color .rl b .rli ha-icon { color: inherit; }
 /* the name / icon put elsewhere (label: top right, center …): --lay / --lah / --lta = up-down, left-right, text */
 .room { --li: calc(16 * var(--u)); --lo: calc(8 * var(--u)); --lt: calc(13 * var(--u)); --ld: calc(14 * var(--u)); }
 .room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
@@ -2790,7 +2810,7 @@ class GlassFloorplanCard extends HTMLElement {
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}</style>
-<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''}" style="${springVars()}">
+<div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''} ri-${roomIconStyle(M.cfg)}" style="${springVars()}${roomIconVars(M.cfg)}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
     <linearGradient id="gfcdial" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5aa8ff"/><stop offset=".5" stop-color="#7fe0c0"/><stop offset="1" stop-color="#ff9f45"/></linearGradient>
@@ -8453,6 +8473,9 @@ dialog.ed[open] { display: block; }
 .eseg button.act { color: var(--t1); background: rgba(255, 255, 255, .16); box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .eseg button.act .ic { --ip: currentColor; }
 .erange { width: 100%; accent-color: #fff; }
+.eswatch { display: flex; gap: 8px; align-items: center; }
+.eswatch button, .eswatch input { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; box-sizing: border-box; background: none; }
+.eswatch .act { box-shadow: 0 0 0 2px #1c1c20, 0 0 0 4px #fff; }
 .esize { display: flex; align-items: center; gap: 10px; }
 .esize .erange { flex: 1; min-width: 0; }
 .esize button { flex: none; width: 62px; height: 28px; border-radius: 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t2); background: rgba(255, 255, 255, .07); }
@@ -11538,6 +11561,7 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_theme_help'))}</p>`));
     I.append(this._fieldEl(t('ed_roomLightStatus'), this._tglEl(c.room_light_status !== false, (v) => this._change(() => set('room_light_status', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_roomLightStatusHelp'))}</p>`));
+    this._roomIconLook(I, c);
     this._sizeSettings(I, c);
     I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));
@@ -13709,6 +13733,40 @@ Object.assign(GfcEditor.prototype, {
     this._sizeField(I, t('ed_allIcons'), c, 'icon_size', 1);
     this._sizeField(I, t('ed_allButtons'), c, 'button_size', 1);
     I.append(this._el(`<p class="small">${esc(t('ed_sizesHelp'))}</p>`));
+  },
+});
+
+/* The look of the room icons, so they are not mistaken for the round buttons of the lights and devices */
+Object.assign(STR.en, {
+  ed_ricLook: 'Look of room icons', ed_ric_sign: 'Sign', ed_ric_color: 'Color', ed_ric_plain: 'Plain', ed_ricColor: 'Color of room icons',
+  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before.',
+});
+Object.assign(STR.de, {
+  ed_ricLook: 'Aussehen der Raumsymbole', ed_ric_sign: 'Schild', ed_ric_color: 'Farbig', ed_ric_plain: 'Schlicht', ed_ricColor: 'Farbe der Raumsymbole',
+  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher.',
+});
+Object.assign(GfcEditor.prototype, {
+  _roomIconLook(I, c) {
+    const look = roomIconStyle(c), cur = c.room_icon_color || ROOM_ICON_COLORS[0];
+    I.append(this._fieldEl(t('ed_ricLook'), this._segEl(ROOM_ICON_STYLES.map((k) => [k, t(`ed_ric_${k}`)]), look, (v) => this._change(() => { if (v === ROOM_ICON_STYLES[0]) delete c.room_icon_style; else c.room_icon_style = v; }))));
+    if (look !== 'plain') {
+      const row = mk('div', 'eswatch');
+      for (const col of ROOM_ICON_COLORS) {
+        const b = mk('button', col === cur ? 'act' : '');
+        b.style.background = col;
+        b.setAttribute('aria-label', col);
+        b.addEventListener('click', () => this._change(() => { if (col === ROOM_ICON_COLORS[0]) delete c.room_icon_color; else c.room_icon_color = col; }));
+        row.append(b);
+      }
+      const own = mk('input');
+      own.type = 'color'; own.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : ROOM_ICON_COLORS[0];
+      own.className = ROOM_ICON_COLORS.includes(cur) ? '' : 'act';
+      own.setAttribute('aria-label', t('ed_ricColor'));
+      own.addEventListener('change', () => this._change(() => { c.room_icon_color = own.value; }));
+      row.append(own);
+      I.append(this._fieldEl(t('ed_ricColor'), row));
+    }
+    I.append(this._el(`<p class="small">${esc(t('ed_ricHelp'))}</p>`));
   },
 });
 

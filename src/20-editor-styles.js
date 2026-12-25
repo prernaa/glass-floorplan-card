@@ -187,6 +187,9 @@ dialog.ed[open] { display: block; }
 .eseg button.act { color: var(--t1); background: rgba(255, 255, 255, .16); box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .eseg button.act .ic { --ip: currentColor; }
 .erange { width: 100%; accent-color: #fff; }
+.eswatch { display: flex; gap: 8px; align-items: center; }
+.eswatch button, .eswatch input { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; box-sizing: border-box; background: none; }
+.eswatch .act { box-shadow: 0 0 0 2px #1c1c20, 0 0 0 4px #fff; }
 .esize { display: flex; align-items: center; gap: 10px; }
 .esize .erange { flex: 1; min-width: 0; }
 .esize button { flex: none; width: 62px; height: 28px; border-radius: 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t2); background: rgba(255, 255, 255, .07); }

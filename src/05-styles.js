@@ -175,6 +175,15 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 
 .rl span { display: block; margin-top: calc(3 * var(--u)); font-weight: 500; font-size: calc(max(10.5px, calc(14 * var(--u))) * var(--nf, 1)); color: var(--t2); min-height: 1em; transition: color .4s; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room.lit .rl span { color: rgba(235, 235, 245, .66); }
+/* the look of room icons: a square sign, or just a color */
+.ri-sign .rl b .rli { width: 1em; height: 1em; border-radius: 24%; background: var(--rc); color: var(--rcf); text-shadow: none; }
+.ri-sign .rl b .rli .ic, .ri-sign .rl b .rli ha-icon { font-size: .7em; --mdc-icon-size: 1em; }
+.ri-sign .room:not(.ico) .rl b .rli { font-size: min(calc(1.5em * var(--ri, 1) / var(--nf, 1)), calc(40cqw * var(--ri, 1)), 80cqw); vertical-align: -.32em; }
+@container (max-width: 72px) { .ri-sign .room.bo .rl b .rli { font-size: var(--rif); } }
+.ri-color .rl b .rli { color: var(--rcl); }
+.lt.ri-color .rl b .rli { color: var(--rcd); }
+.ri-sign .rl b .rli .ic, .ri-color .rl b .rli .ic { --ip: currentColor; }
+.ri-sign .rl b .rli ha-icon, .ri-color .rl b .rli ha-icon { color: inherit; }
 /* the name / icon put elsewhere (label: top right, center …): --lay / --lah / --lta = up-down, left-right, text */
 .room { --li: calc(16 * var(--u)); --lo: calc(8 * var(--u)); --lt: calc(13 * var(--u)); --ld: calc(14 * var(--u)); }
 .room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
