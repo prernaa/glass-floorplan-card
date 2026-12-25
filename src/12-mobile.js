@@ -12,15 +12,16 @@ const STYLES_M = `
 .root[data-type="cover"] .dev.cov:not(.on) .disc { background: rgba(255, 255, 255, .08); }
 
 /* ---------------------------------------------------------------- phone */
-.m .lamp { --ls: max(32px, calc(52 * var(--u) * var(--mk, 1))); }
-.m .dev { --ls: max(27px, calc(44 * var(--u) * var(--mk, 1))); }
-.m .dev.val { --ls: max(31px, calc(50 * var(--u) * var(--mk, 1))); }
-.m .dev.val .vt { font-size: 11px; }
+.m .lamp { --ls: calc(max(32px, calc(52 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev { --ls: calc(max(27px, calc(44 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val { --ls: calc(max(31px, calc(50 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val .vt { font-size: calc(11px * var(--mz, 1)); }
 .m .rl { left: 9px; right: 5px; top: 8px; }
-.m .rl b { font-size: 12px; }
-.m .rl span { font-size: 10.5px; margin-top: 1px; }
-.m .room.lb .rl { top: 8px; bottom: auto; }
+.m .rl b { font-size: calc(12px * var(--nf, 1)); }
+.m .rl span { font-size: calc(10.5px * var(--nf, 1)); margin-top: 1px; }
+.m .room { --li: 9px; --lo: 5px; --lt: 8px; --ld: 8px; }
 .m .room { border-radius: 11px; }
+.m .room.lp.lr.lu .badge { left: 7px; }
 .m .badge { top: 7px; right: 7px; width: 20px; height: 20px; font-size: 11px; }
 .m .bot { --bs: 22px; }
 

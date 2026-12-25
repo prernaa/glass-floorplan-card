@@ -687,6 +687,11 @@ class GfcEditor extends HTMLElement {
         html += `<div class="ewid${manual ? '' : ' auto'}${card._M.widgets[k] ? '' : ' out'}${on ? ' sel' : ''}" data-k="wid" data-w="${esc(k)}" style="${pxBox(q)}"><span>${esc(own ? this._tileName(own) : t(`ed_tile_${k}`))}</span></div>`;
       }
     }
+    // room names: dragged anywhere in their room – with the devices all of them, with the rooms the selected one's
+    if (tool === 'devices' || (tool === 'rooms' && sel?.t === 'room' && !sel.quiet && !sel.fresh && !this._showUl() && !this._multiOn())) c.rooms.forEach((r, i) => {
+      const b = (tool === 'devices' || sel.i === i) && this._labelBox(i);
+      if (b) html += `<div class="elab" data-k="lab" data-i="${i}" style="${pxBox([b[0] - 5, b[1] - 3, b[2] + 5, b[3] + 3])}" title="${esc(t('ed_labelDrag'))}"></div>`;
+    });
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
     const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]]; };
@@ -818,7 +823,7 @@ class GfcEditor extends HTMLElement {
    * the room (or of the room's rectangle) it is over. Within a few screen pixels; null where nothing is near. */
   _mkSnap(p) {
     const card = this._card, tol = 7 / this._z(), xs = [], ys = [], s = this._s;
-    this._c.entities.forEach((e, i) => {
+    if (!this._bare()) this._c.entities.forEach((e, i) => {
       if (!e.at || (s?.t === 'ent' && s.i === i) || this._fxSel?.has(i)) return;
       const el = card?._mk?.[this._cid(e)];
       if (!el || el.classList.contains('hid')) return;
@@ -932,6 +937,11 @@ class GfcEditor extends HTMLElement {
     if (k === 'open') {
       pick({ t: 'open', k: el.dataset.o, i: +el.dataset.i }, 'openings');
       this._d = { ...base, mode: 'move-open', orig: normSeg(this._selObj()), tap: true };
+      return;
+    }
+    if (k === 'lab') {
+      const i = +el.dataset.i, b = this._labelBox(i);
+      this._d = { ...base, mode: 'move-lab', i, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
       return;
     }
     if (k === 'mk') {
@@ -1063,6 +1073,8 @@ class GfcEditor extends HTMLElement {
       const n = [r0(sn?.x ?? raw[0]), r0(sn?.y ?? raw[1])];
       if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
+    } else if (d.mode === 'move-lab') {
+      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey);
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
       const q = this._pt(e, true), o = d.orig, w = o[2] - o[0], h = o[3] - o[1], rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
@@ -1125,6 +1137,7 @@ class GfcEditor extends HTMLElement {
     if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
+    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) this._select({ t: 'room', i: d.i }, 'rooms'); return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
     if (d.mode === 'draw') {
       const R = this._drawRect;
@@ -1756,7 +1769,8 @@ const TYPICAL_FURN = {
 function typicalFurniture(room, kinds) {
   const R = room.rect, W = R[2] - R[0], H = R[3] - R[1], m = 12, snap = (v) => Math.round(v / 5) * 5;
   const lw = Math.min(170, W * 0.6), lh = Math.min(90, H * 0.35);
-  const busy = [room.label === 'bottom' ? [R[0], R[3] - lh, R[0] + lw, R[3]] : [R[0], R[1], R[0] + lw, R[1] + lh]];
+  const [px, py] = labelPos(room.label) || [-1, -1], at = labelAt(room, R) || [R[0] + ((px + 1) / 2) * W, R[1] + ((py + 1) / 2) * H];
+  const lx = clamp(at[0] - lw / 2, R[0], R[2] - lw), ly = clamp(at[1] - lh / 2, R[1], R[3] - lh), busy = [[lx, ly, lx + lw, ly + lh]];
   const free = (q) => q[0] >= R[0] + 5 && q[1] >= R[1] + 5 && q[2] <= R[2] - 5 && q[3] <= R[3] - 5
     && !busy.some((b) => q[0] < b[2] + 5 && q[2] > b[0] - 5 && q[1] < b[3] + 5 && q[3] > b[1] - 5);
   const spots = (where, w, h) => {

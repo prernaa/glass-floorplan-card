@@ -187,6 +187,19 @@ dialog.ed[open] { display: block; }
 .eseg button.act { color: var(--t1); background: rgba(255, 255, 255, .16); box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .eseg button.act .ic { --ip: currentColor; }
 .erange { width: 100%; accent-color: #fff; }
+.esize { display: flex; align-items: center; gap: 10px; }
+.esize .erange { flex: 1; min-width: 0; }
+.esize button { flex: none; width: 62px; height: 28px; border-radius: 8px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--t2); background: rgba(255, 255, 255, .07); }
+.esize button.own { color: #fff; background: rgba(var(--blue), .55); }
+.elab { position: absolute; border-radius: 8px; cursor: grab; touch-action: none; outline: 1.5px dashed rgba(255, 255, 255, .4); }
+.elab:hover { outline-color: #fff; background: rgba(var(--blue), .18); }
+/* where a room's name goes: a small room with nine places */
+.epos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 132px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.epos button { height: 26px; border-radius: 7px; display: grid; place-items: center; }
+.epos button::before { content: ''; width: 14px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .3); transition: background .15s; }
+.epos button:hover { background: rgba(255, 255, 255, .08); }
+.epos button.act { background: rgb(var(--blue)); }
+.epos button.act::before { background: #fff; }
 .etgl { position: relative; flex: none; width: 46px; height: 28px; border-radius: 99px; background: rgba(120, 120, 128, .32); transition: background .25s; }
 .etgl::after { content: ''; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); transition: transform .3s var(--snap); }
 .etgl.on { background: rgb(var(--green)); }
