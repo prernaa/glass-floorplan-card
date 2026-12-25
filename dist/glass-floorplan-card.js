@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.11';
+const VERSION = '0.6.3-prerna.12';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -142,7 +142,7 @@ const STR = {
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
     loadingForecast: 'Loading forecast …',
     nOfLightsOn: (n, m) => `${n} of ${m} ${pl(m, 'light', 'lights')} on`, lightOff: 'Light off', allLightsOff: 'All lights off',
-    fxBulbs: 'Bulbs', fxLess: 'Less', goldenHours: 'Golden hours', relax: 'Relax', wholeRoom: 'All lights in the room',
+    fxBulbs: 'Bulbs', fxLess: 'Less', goldenHours: 'Golden hours', relax: 'Relax',
     colour: 'Colour', whiteTone: 'White', pickColour: 'Pick colour', power: 'On / off', previous: 'Previous', playPause: 'Play / pause', next: 'Next', volume: 'Volume',
     openDoor: 'Open door', slideToOpen: 'Slide to open', rang: 'Rang', opened: 'Opened', opening: 'Opening …', doorOpen: 'Door is open',
     settings: 'Settings', nDevices: (n) => `${n} ${pl(n, 'device', 'devices')}`, scene: 'Scene', script: 'Script', devices: 'Devices', sensors: 'Sensors',
@@ -207,7 +207,7 @@ const STR = {
     feelsLike: (n) => `gefühlt ${n}°`, lowHigh: (l, h) => `Tief ${l}°  ·  Hoch ${h}°`, humidity: 'Luftfeuchte', wind: 'Wind', sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang',
     loadingForecast: 'Vorhersage wird geladen …',
     nOfLightsOn: (n, m) => `${n} von ${m} ${pl(m, 'Licht', 'Lichtern')} an`, lightOff: 'Licht aus', allLightsOff: 'Alle Lichter aus',
-    goldenHours: 'Goldene Stunden', relax: 'Entspannen', wholeRoom: 'Alle Lichter im Raum',
+    goldenHours: 'Goldene Stunden', relax: 'Entspannen',
     colour: 'Farbe', whiteTone: 'Weißton', pickColour: 'Farbe wählen', power: 'Ein/Aus', previous: 'Zurück', playPause: 'Wiedergabe', next: 'Weiter', volume: 'Lautstärke',
     openDoor: 'Tür öffnen', slideToOpen: 'Zum Öffnen schieben', rang: 'Geklingelt', opened: 'Geöffnet', opening: 'Wird geöffnet …', doorOpen: 'Tür ist offen',
     settings: 'Einstellungen', nDevices: (n) => `${n} ${pl(n, 'Gerät', 'Geräte')}`, scene: 'Szene', script: 'Skript', devices: 'Geräte', sensors: 'Sensoren',
@@ -1387,10 +1387,10 @@ function withAutoLights(cfg, floorCfg, hass) {
 }
 
 /* ---------------------------------------------------------------- Golden hours and Relax for the lights of a room
- * A room whose Home Assistant area has a script named "… Daylight" gets it for its lights: switching a light on runs the
- * script, and a tap on a light that is on offers Off, Golden hours (the script again) and Relax (the area's scene
- * "… Relax", if there is one). The light's own area counts, not the room it is drawn in. Rooms without such a script
- * keep the plain on / off, `light_scenes: false` switches this off. */
+ * A room whose Home Assistant area has a script named "… Daylight" gets two buttons in its pop-up for all its lights:
+ * Golden hours (the script) and Relax (the area's scene "… Relax", if there is one). A tap on a light switches only that
+ * light; the action hue_golden_hours.turn_on, where installed, brings it on at its present Golden hours level and colour.
+ * The light's own area counts, not the room it is drawn in. `light_scenes: false` switches this off. */
 const DAYLIGHT_RE = /(^|\s)daylight$/i, RELAX_RE = /(^|\s)relax$/i;
 const areaOfEntity = (h, id) => { const r = h.entities?.[id]; return r?.area_id || h.devices?.[r?.device_id]?.area_id || null; };
 /* the area of a light; a fixture or group without its own has the one of its first bulb */
@@ -1402,9 +1402,18 @@ function lightArea(h, id) {
 }
 /* { area, golden: script, relax: scene | null } for a light, or null */
 function lightScenesFor(cfg, h, id) {
-  if (cfg?.light_scenes === false || !h?.entities || !h.states) return null;
-  const area = lightArea(h, id);
-  if (!area) return null;
+  const sc = areaScenes(cfg, h, lightArea(h, id));
+  return sc && inScenes(h, id, sc) ? sc : null;
+}
+/* A light of another brand than the Relax scene (a Govee strip in a Hue room) is not in these scenes: it keeps plain on / off */
+function inScenes(h, id, sc) {
+  const bulb = h.entities[id] ? id : [].concat(h.states[id]?.attributes?.entity_id ?? [])[0];
+  const a = h.entities[bulb]?.platform, b = h.entities[sc.relax]?.platform;
+  return !a || !b || b === 'homeassistant' || a === b;
+}
+/* the same for an area: the buttons in a room's pop-up */
+function areaScenes(cfg, h, area) {
+  if (cfg?.light_scenes === false || !area || !h?.entities || !h.states) return null;
   const find = (dom, re) => Object.keys(h.entities).sort().find((x) => domainOf(x) === dom && areaOfEntity(h, x) === area
     && h.states[x] && h.states[x].state !== 'unavailable' && re.test(String(h.states[x].attributes?.friendly_name || '').trim()));
   const golden = find('script', DAYLIGHT_RE);
@@ -2345,6 +2354,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .empty { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 16px 18px; border-radius: 18px; background: rgba(255, 255, 255, .05); color: var(--t2); font-size: 14px; }
 .empty .ic { font-size: 22px; flex: none; }
 .pf { display: flex; gap: 10px; margin-top: 26px; }
+.pf.psc { margin-top: 18px; }
+/* readable as buttons on the light card too, where the white glass of the others disappears */
+.psc .pbtn { background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 11%, transparent); }
+.psc .pbtn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .pbtn { flex: 1; height: 48px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px;
   background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .06); transition: transform .3s var(--snap), background .2s, opacity .3s; }
 .pbtn:hover { background: rgba(255, 255, 255, .15); }
@@ -3311,19 +3324,11 @@ class GlassFloorplanCard extends HTMLElement {
     return (v <= 0 ? this._call('light', 'turn_off', { entity_id: entity }) : this._call('light', 'turn_on', { entity_id: entity, brightness_pct: v })).catch(() => {});
   }
 
-  /* Tap a lamp on the plan: switches visibly at once, the real state follows from Home Assistant */
+  /* Tap a lamp on the plan: switches only this light, visibly at once; the real state follows from Home Assistant */
   _toggleLamp(l, from) {
     const st = this._hass.states[l.entity];
     if (unavailable(st)) { this._toast(t('notReachable', this._name(l))); return; }
-    const want = !isOn(st), sc = lightScenesFor(this._config, this._hass, l.entity);
-    if (sc) {
-      const at = from || this._mk[l.entity];
-      if (want) this._runLightScene(l, sc, 'golden', from);
-      else if (this._menuAnchor === at && this._menu.classList.contains('open')) this._closeMenu();
-      else this._openLightMenu(l, sc, from);
-      return;
-    }
-    this._switchLamp(l, want, from);
+    this._switchLamp(l, !isOn(st), from);
   }
   _switchLamp(l, want, from) {
     if (!want && this._stripPick) delete this._stripPick[l.entity];
@@ -3332,31 +3337,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._kickOptimistic();
     const el = from || this._mk[l.entity];
     if (want && el) this._ignite(el); else if (from) this._ripple(from);
-    if (el && !from) this._showTip(el, this._name(l), want ? (dimmable(st) && st.attributes.brightness ? `${Math.round(st.attributes.brightness / 2.55)} %` : t('on')) : t('off'));
-    this._call('light', want ? 'turn_on' : 'turn_off', { entity_id: l.entity }).catch(() => { this._optimistic = {}; this._update(true); });
+    const golden = want && this._hass.services?.hue_golden_hours?.turn_on && lightScenesFor(this._config, this._hass, l.entity);
+    if (el && !from) this._showTip(el, this._name(l), want ? (golden ? t('goldenHours') : dimmable(st) && st.attributes.brightness ? `${Math.round(st.attributes.brightness / 2.55)} %` : t('on')) : t('off'));
+    (golden ? this._call('hue_golden_hours', 'turn_on', { entity_id: l.entity }) : this._call('light', want ? 'turn_on' : 'turn_off', { entity_id: l.entity }))
+      .catch(() => { this._optimistic = {}; this._update(true); });
   }
 
-  /* Golden hours or Relax for the whole room of a light (see 04d) */
-  _runLightScene(l, sc, which, from) {
+  /* Golden hours or Relax for a whole room, from its pop-up (see 04d) */
+  _runRoomScene(sc, which, btn) {
     const until = Date.now() + 2500, S = this._hass.states;
-    for (const e of this._M.ents) if (e.kind === 'light' && !unavailable(S[e.entity]) && lightArea(this._hass, e.entity) === sc.area) this._optimistic[e.entity] = { on: true, until };
-    this._optimistic[l.entity] = { on: true, until };
+    for (const e of this._M.ents) if (e.kind === 'light' && !unavailable(S[e.entity]) && lightArea(this._hass, e.entity) === sc.area && inScenes(this._hass, e.entity, sc)) this._optimistic[e.entity] = { on: true, until };
     this._kickOptimistic();
-    const el = from || this._mk[l.entity];
-    if (el) this._ignite(el);
-    if (el && !from) this._showTip(el, this._name(l), t(which === 'relax' ? 'relax' : 'goldenHours'));
-    const eid = which === 'relax' ? sc.relax : sc.golden;
-    this._call(domainOf(eid), 'turn_on', { entity_id: eid }).catch(() => { this._optimistic = {}; this._update(true); });
-  }
-  _openLightMenu(l, sc, from) {
-    const el = from || this._mk[l.entity];
-    this._hideTip();
-    this._openMenu(el?.isConnected ? el : this._root, [
-      { head: this._name(l) },
-      { label: t('off'), icon: 'power', onClick: () => this._switchLamp(l, false, from) },
-      { label: t('goldenHours'), sub: t('wholeRoom'), icon: 'sunset', onClick: () => this._runLightScene(l, sc, 'golden', from) },
-      ...(sc.relax ? [{ label: t('relax'), sub: t('wholeRoom'), icon: 'candle', onClick: () => this._runLightScene(l, sc, 'relax', from) }] : []),
-    ]);
+    this._ripple(btn);
+    const eid = sc[which];
+    this._call(domainOf(eid), 'turn_on', { entity_id: eid }).then(() => this._toast(t('activated', t(which === 'relax' ? 'relax' : 'goldenHours'))))
+      .catch(() => { this._optimistic = {}; this._update(true); });
   }
 
   /* Switch-on effect: the disc springs, a soft ring of light runs outwards */
@@ -4282,6 +4277,18 @@ Object.assign(GlassFloorplanCard.prototype, {
     const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
+    // Golden hours / Relax for all lights of the room, on top so they need no scrolling (see 04d)
+    const sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
+    if (sc) {
+      const row = mk('div', 'pf psc');
+      for (const [which, ic] of [['golden', 'sunset'], ...(sc.relax ? [['relax', 'candle']] : [])]) {
+        const b = mk('button', 'pbtn', `${icon(ic)}<span>${esc(t(which === 'relax' ? 'relax' : 'goldenHours'))}</span>`);
+        b.type = 'button';
+        b.addEventListener('click', () => this._runRoomScene(sc, which, b));
+        row.append(b);
+      }
+      v.append(row);
+    }
     const S = {};
     if (lights.length) S.lights = () => this._lightsSection(lights, upd);
     if (clim.length) S.climate = () => this._climateSection(clim, upd);
@@ -4400,8 +4407,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const st = () => this._st(l.entity);
     let down = false, moved = false, held = false, holdT = 0, sy = 0, start = 0, v = 0, sent = 0;
     const tap = () => {
-      if (lightScenesFor(this._config, this._hass, l.entity)) this._toggleLamp(l, tb);
-      else if (l.group) this._toggle(l.entity);
+      if (l.group && !lightScenesFor(this._config, this._hass, l.entity)) this._toggle(l.entity);
       else this._toggleLamp(l);
     };
     const show = (val, on) => { tb.style.setProperty('--v', `${val}%`); tb.classList.toggle('on', on); tb.classList.toggle('lo', val < 22); };
@@ -13637,7 +13643,7 @@ Object.assign(STR.en, {
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
   ed_stripHelp: 'Shows on / off and the running scene. A tap offers to switch it off and to pick a scene. It may stand outside the rooms.',
   ed_lightScenes: 'Golden hours and Relax for lights',
-  ed_lightScenesHelp: 'In rooms whose Home Assistant area has a “… Daylight” script, turning a light on runs that script for the whole room, and tapping a light that is on offers Off, Golden hours and Relax.',
+  ed_lightScenesHelp: 'In rooms whose Home Assistant area has a “… Daylight” script, the pop-up of the room has Golden hours and Relax buttons for the whole room. Tapping a light switches only that light.',
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
@@ -13646,7 +13652,7 @@ Object.assign(STR.de, {
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',
   ed_stripHelp: 'Zeigt an / aus und die laufende Szene. Ein Tipp bietet Ausschalten und die Szenen an. Sie darf außerhalb der Räume stehen.',
   ed_lightScenes: 'Goldene Stunden und Entspannen für Lichter',
-  ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, startet das Einschalten eines Lichts dieses Skript für den ganzen Raum. Ein Tipp auf ein Licht, das an ist, bietet Aus, Goldene Stunden und Entspannen.',
+  ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, bietet das Fenster des Raums die Tasten „Goldene Stunden“ und „Entspannen“ für den ganzen Raum. Ein Tipp auf ein Licht schaltet nur dieses Licht.',
 });
 
 /* ================================================================== Floor plan editor: place of the room name, sizes

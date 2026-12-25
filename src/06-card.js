@@ -811,19 +811,11 @@ class GlassFloorplanCard extends HTMLElement {
     return (v <= 0 ? this._call('light', 'turn_off', { entity_id: entity }) : this._call('light', 'turn_on', { entity_id: entity, brightness_pct: v })).catch(() => {});
   }
 
-  /* Tap a lamp on the plan: switches visibly at once, the real state follows from Home Assistant */
+  /* Tap a lamp on the plan: switches only this light, visibly at once; the real state follows from Home Assistant */
   _toggleLamp(l, from) {
     const st = this._hass.states[l.entity];
     if (unavailable(st)) { this._toast(t('notReachable', this._name(l))); return; }
-    const want = !isOn(st), sc = lightScenesFor(this._config, this._hass, l.entity);
-    if (sc) {
-      const at = from || this._mk[l.entity];
-      if (want) this._runLightScene(l, sc, 'golden', from);
-      else if (this._menuAnchor === at && this._menu.classList.contains('open')) this._closeMenu();
-      else this._openLightMenu(l, sc, from);
-      return;
-    }
-    this._switchLamp(l, want, from);
+    this._switchLamp(l, !isOn(st), from);
   }
   _switchLamp(l, want, from) {
     if (!want && this._stripPick) delete this._stripPick[l.entity];
@@ -832,31 +824,21 @@ class GlassFloorplanCard extends HTMLElement {
     this._kickOptimistic();
     const el = from || this._mk[l.entity];
     if (want && el) this._ignite(el); else if (from) this._ripple(from);
-    if (el && !from) this._showTip(el, this._name(l), want ? (dimmable(st) && st.attributes.brightness ? `${Math.round(st.attributes.brightness / 2.55)} %` : t('on')) : t('off'));
-    this._call('light', want ? 'turn_on' : 'turn_off', { entity_id: l.entity }).catch(() => { this._optimistic = {}; this._update(true); });
+    const golden = want && this._hass.services?.hue_golden_hours?.turn_on && lightScenesFor(this._config, this._hass, l.entity);
+    if (el && !from) this._showTip(el, this._name(l), want ? (golden ? t('goldenHours') : dimmable(st) && st.attributes.brightness ? `${Math.round(st.attributes.brightness / 2.55)} %` : t('on')) : t('off'));
+    (golden ? this._call('hue_golden_hours', 'turn_on', { entity_id: l.entity }) : this._call('light', want ? 'turn_on' : 'turn_off', { entity_id: l.entity }))
+      .catch(() => { this._optimistic = {}; this._update(true); });
   }
 
-  /* Golden hours or Relax for the whole room of a light (see 04d) */
-  _runLightScene(l, sc, which, from) {
+  /* Golden hours or Relax for a whole room, from its pop-up (see 04d) */
+  _runRoomScene(sc, which, btn) {
     const until = Date.now() + 2500, S = this._hass.states;
-    for (const e of this._M.ents) if (e.kind === 'light' && !unavailable(S[e.entity]) && lightArea(this._hass, e.entity) === sc.area) this._optimistic[e.entity] = { on: true, until };
-    this._optimistic[l.entity] = { on: true, until };
+    for (const e of this._M.ents) if (e.kind === 'light' && !unavailable(S[e.entity]) && lightArea(this._hass, e.entity) === sc.area && inScenes(this._hass, e.entity, sc)) this._optimistic[e.entity] = { on: true, until };
     this._kickOptimistic();
-    const el = from || this._mk[l.entity];
-    if (el) this._ignite(el);
-    if (el && !from) this._showTip(el, this._name(l), t(which === 'relax' ? 'relax' : 'goldenHours'));
-    const eid = which === 'relax' ? sc.relax : sc.golden;
-    this._call(domainOf(eid), 'turn_on', { entity_id: eid }).catch(() => { this._optimistic = {}; this._update(true); });
-  }
-  _openLightMenu(l, sc, from) {
-    const el = from || this._mk[l.entity];
-    this._hideTip();
-    this._openMenu(el?.isConnected ? el : this._root, [
-      { head: this._name(l) },
-      { label: t('off'), icon: 'power', onClick: () => this._switchLamp(l, false, from) },
-      { label: t('goldenHours'), sub: t('wholeRoom'), icon: 'sunset', onClick: () => this._runLightScene(l, sc, 'golden', from) },
-      ...(sc.relax ? [{ label: t('relax'), sub: t('wholeRoom'), icon: 'candle', onClick: () => this._runLightScene(l, sc, 'relax', from) }] : []),
-    ]);
+    this._ripple(btn);
+    const eid = sc[which];
+    this._call(domainOf(eid), 'turn_on', { entity_id: eid }).then(() => this._toast(t('activated', t(which === 'relax' ? 'relax' : 'goldenHours'))))
+      .catch(() => { this._optimistic = {}; this._update(true); });
   }
 
   /* Switch-on effect: the disc springs, a soft ring of light runs outwards */

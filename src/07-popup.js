@@ -297,6 +297,18 @@ Object.assign(GlassFloorplanCard.prototype, {
     const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
+    // Golden hours / Relax for all lights of the room, on top so they need no scrolling (see 04d)
+    const sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
+    if (sc) {
+      const row = mk('div', 'pf psc');
+      for (const [which, ic] of [['golden', 'sunset'], ...(sc.relax ? [['relax', 'candle']] : [])]) {
+        const b = mk('button', 'pbtn', `${icon(ic)}<span>${esc(t(which === 'relax' ? 'relax' : 'goldenHours'))}</span>`);
+        b.type = 'button';
+        b.addEventListener('click', () => this._runRoomScene(sc, which, b));
+        row.append(b);
+      }
+      v.append(row);
+    }
     const S = {};
     if (lights.length) S.lights = () => this._lightsSection(lights, upd);
     if (clim.length) S.climate = () => this._climateSection(clim, upd);
@@ -415,8 +427,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const st = () => this._st(l.entity);
     let down = false, moved = false, held = false, holdT = 0, sy = 0, start = 0, v = 0, sent = 0;
     const tap = () => {
-      if (lightScenesFor(this._config, this._hass, l.entity)) this._toggleLamp(l, tb);
-      else if (l.group) this._toggle(l.entity);
+      if (l.group && !lightScenesFor(this._config, this._hass, l.entity)) this._toggle(l.entity);
       else this._toggleLamp(l);
     };
     const show = (val, on) => { tb.style.setProperty('--v', `${val}%`); tb.classList.toggle('on', on); tb.classList.toggle('lo', val < 22); };

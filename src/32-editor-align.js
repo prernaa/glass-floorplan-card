@@ -9,7 +9,7 @@ Object.assign(STR.en, {
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
   ed_stripHelp: 'Shows on / off and the running scene. A tap offers to switch it off and to pick a scene. It may stand outside the rooms.',
   ed_lightScenes: 'Golden hours and Relax for lights',
-  ed_lightScenesHelp: 'In rooms whose Home Assistant area has a “… Daylight” script, turning a light on runs that script for the whole room, and tapping a light that is on offers Off, Golden hours and Relax.',
+  ed_lightScenesHelp: 'In rooms whose Home Assistant area has a “… Daylight” script, the pop-up of the room has Golden hours and Relax buttons for the whole room. Tapping a light switches only that light.',
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
@@ -18,5 +18,5 @@ Object.assign(STR.de, {
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',
   ed_stripHelp: 'Zeigt an / aus und die laufende Szene. Ein Tipp bietet Ausschalten und die Szenen an. Sie darf außerhalb der Räume stehen.',
   ed_lightScenes: 'Goldene Stunden und Entspannen für Lichter',
-  ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, startet das Einschalten eines Lichts dieses Skript für den ganzen Raum. Ein Tipp auf ein Licht, das an ist, bietet Aus, Goldene Stunden und Entspannen.',
+  ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, bietet das Fenster des Raums die Tasten „Goldene Stunden“ und „Entspannen“ für den ganzen Raum. Ein Tipp auf ein Licht schaltet nur dieses Licht.',
 });
