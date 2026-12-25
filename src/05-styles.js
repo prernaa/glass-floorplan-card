@@ -295,6 +295,8 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 10px 28px rgba(0, 0, 0, .4);
   opacity: 0; transform: translate(-50%, calc(-100% - 8px)) scale(.9); transform-origin: 50% 100%; transition: opacity .14s ease, transform .3s var(--snap); }
 .tip.show { opacity: 1; transform: translate(-50%, calc(-100% - 12px)) scale(1); }
+.tip.under { transform: translate(-50%, 8px) scale(.9); transform-origin: 50% 0; }
+.tip.under.show { transform: translate(-50%, 12px) scale(1); }
 .tip.side { transform: translate(6px, -50%) scale(.9); transform-origin: 0 50%; }
 .tip.side.show { transform: translate(12px, -50%) scale(1); }
 .tip small { font-size: 12.5px; font-weight: 500; color: var(--t2); margin-left: 6px; font-variant-numeric: tabular-nums; }
