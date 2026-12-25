@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.7';
+const VERSION = '0.6.3-prerna.8';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -131,6 +131,7 @@ const STR = {
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
     activated: (n) => `“${n}” activated`, started: (n) => `“${n}” started`,
     confirmAction: (n) => `Run “${n}”?`, confirmOn: (n) => `Turn on “${n}”?`, confirmOff: (n) => `Turn off “${n}”?`, confirmUnlock: (n) => `Unlock “${n}”?`, confirmLock: (n) => `Lock “${n}”?`,
+    changeScene: 'Change scene', pickScene: 'Turn on with a scene', sceneNow: (n) => `Now: ${n}`, sceneLast: (n) => `Last: ${n}`, scenes: 'Scenes', findScene: 'Find a scene', back: 'Back', scg_scene: 'Scenes', scg_diy: 'My scenes', scg_snapshot: 'Snapshots', scg_music: 'Music',
     turnOn: 'Turn on', turnOff: 'Turn off', action: 'Action', cancel: 'Cancel', tile: 'Tile', haCardHint: 'Shown in Home Assistant', button: 'Button', noButtons: 'No buttons yet',
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
@@ -195,6 +196,7 @@ const STR = {
     error: (m) => `Fehler: ${m}`, notReachable: (n) => `${n} ist nicht erreichbar`, notReachableShort: 'Nicht erreichbar', offOrUnreachable: 'Aus oder nicht erreichbar',
     activated: (n) => `„${n}“ aktiviert`, started: (n) => `„${n}“ gestartet`,
     confirmAction: (n) => `„${n}“ ausführen?`, confirmOn: (n) => `„${n}“ einschalten?`, confirmOff: (n) => `„${n}“ ausschalten?`, confirmUnlock: (n) => `„${n}“ aufsperren?`, confirmLock: (n) => `„${n}“ absperren?`,
+    changeScene: 'Szene wechseln', pickScene: 'Mit Szene einschalten', sceneNow: (n) => `Jetzt: ${n}`, sceneLast: (n) => `Zuletzt: ${n}`, scenes: 'Szenen', findScene: 'Szene suchen', back: 'Zurück', scg_scene: 'Szenen', scg_diy: 'Eigene Szenen', scg_snapshot: 'Schnappschüsse', scg_music: 'Musik',
     turnOn: 'Einschalten', turnOff: 'Ausschalten', action: 'Aktion', cancel: 'Abbrechen', tile: 'Kachel', haCardHint: 'Wird in Home Assistant angezeigt', button: 'Button', noButtons: 'Noch keine Buttons',
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
@@ -592,7 +594,7 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
-    plan: e.plan !== false, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    plan: e.plan !== false, width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
@@ -722,6 +724,7 @@ function rotateModel(M, dir) {
   if (M.vac?.dock) M.vac.dock = P(M.vac.dock);
   if (M.box) M.box = R(M.box);
   M.ghost = (M.ghost || []).map(R);
+  for (const s of M.ghostStrips || []) s.at = P(s.at);
   M.rot = dir;
 }
 
@@ -759,7 +762,11 @@ function configForFloor(cfg, id) {
   for (const k of FLOOR_PLAN_KEYS) delete out[k];
   if (f !== fl[0]) for (const k of FLOOR_FIRST_ONLY) delete out[k];
   for (const [k, v] of Object.entries(f)) if (!FLOOR_META.includes(k)) out[k] = v;
-  if (fl.length > 1 && cfg.floor_scale !== 'own') out._floorRects = floorsRects(fl.filter((x) => x !== f).map((x) => (Array.isArray(x.rooms) ? x.rooms : [])));
+  if (fl.length > 1 && cfg.floor_scale !== 'own') {
+    const others = fl.filter((x) => x !== f);
+    out._floorRects = floorsRects(others.map((x) => (Array.isArray(x.rooms) ? x.rooms : [])));
+    out._floorStrips = stripsOf(others.map((x) => (Array.isArray(x.entities) ? x.entities : [])));
+  }
   return out;
 }
 
@@ -805,6 +812,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'
   const own = bboxOf(rooms.map((r) => r.r));
   M.ghost = own && Array.isArray(cfg._floorRects) ? cfg._floorRects.map(normRect).filter(Boolean) : [];
+  M.ghostStrips = own && Array.isArray(cfg._floorStrips) ? cfg._floorStrips.map((s) => ({ ...s })) : [];
   M.box = M.ghost.length ? bboxOf([own, ...M.ghost]) : null;
   const landscape = (() => { const B = M.box || own; return B && (B[2] - B[0]) > (B[3] - B[1]) * 1.08; })();
   const mr = cfg.mobile?.rotate ?? 'auto';
@@ -853,6 +861,8 @@ function finishModel(M, hass, mobile) {
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
   const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
+  // light strips may stand outside the rooms: the plan makes room for them (on every floor, so the scale stays the same)
+  for (const s of [...M.ents.filter((e) => e.width && e.at && e.plan), ...(M.ghostStrips || [])]) all.push(stripRect(s.at, s.width, D, !!M.rot));
   const U = bboxOf(all), m = 6 * D;
   M.stage = { x: U[0] - m, y: U[1] - m, w: U[2] - U[0] + 2 * m, h: U[3] - U[1] + 2 * m };
 }
@@ -1369,6 +1379,42 @@ function lightScenesFor(cfg, h, id) {
   return golden ? { area, golden, relax: find('scene', RELAX_RE) || null } : null;
 }
 
+/* ---------------------------------------------------------------- Light strips: a wide button for a long light
+ * A light with `width: 700` (cm) is drawn as a wide pill instead of a round button: symbol, name and what it is doing.
+ * It may stand outside the rooms (lights along the roof, below the garden …) – the plan then makes room for it.
+ * `scene: select.…` is the entity that lists its scenes (Govee, WLED …). The strip shows the running scene, and a tap
+ * offers to switch it off and to pick another scene. Without `scene` the light's own effects are used. */
+const STRIP_H = 52;   // as high as a lamp's button (× --u)
+/* the space a strip takes on the plan, in cm */
+function stripRect(at, width, D, upright) {
+  const l = width / 2, h = (STRIP_H / 2) * D, [dx, dy] = upright ? [h, l] : [l, h];
+  return [at[0] - dx, at[1] - dy, at[0] + dx, at[1] + dy];
+}
+/* strips of the other floors, so that all floors keep the same outline and scale */
+const stripsOf = (entityLists) => entityLists.flat().map((e) => e && typeof e === 'object' && domainOf(String(e.entity || '')) === 'light' && +e.width > 0 && e.plan !== false && normPt(e.at) ? { at: normPt(e.at), width: +e.width } : null).filter(Boolean);
+
+/* "Scene: Christmas Eve" → { group: 'Scene', name: 'Christmas Eve' } */
+function sceneParts(opt) {
+  const s = String(opt ?? '').replace(/\s+/g, ' ').trim(), m = /^(DIY|Scene|Snapshot|Music):\s*(.+)$/i.exec(s);
+  return m ? { group: m[1], name: m[2] } : { group: '', name: s };
+}
+const sceneKey = (s) => sceneParts(s).name.toLowerCase();
+/* a symbol that fits the scene's name, for scenes without a picture of their own (DIY scenes, snapshots …) */
+const SCENE_ICONS = [
+  [/christmas tree|pine/, 'mdi:pine-tree'], [/candy cane/, 'mdi:candycane'], [/christmas bell/, 'mdi:bell'], [/gift|birthday/, 'mdi:gift'],
+  [/christmas|xmas|red (white )?green|green (white |and )*red|red white gree/, 'mdi:pine-tree'], [/new year|firework|confetti/, 'mdi:firework'], [/hanukkah/, 'mdi:candelabra'],
+  [/halloween/, 'mdi:halloween'], [/easter/, 'mdi:egg-easter'], [/patrick|leprechaun/, 'mdi:clover'], [/valentine|romantic|love|care|hug/, 'mdi:heart'],
+  [/thanksgiving/, 'mdi:turkey'], [/mother|father|children|baby/, 'mdi:human-male-female-child'], [/diwali|candle/, 'candle'], [/sunrise|morning/, 'sunrise'], [/sunset|dusk|twilight|afternoon/, 'sunset'],
+  [/snow|winter|sled/, 'snowflake'], [/fire|flame/, 'flame'], [/rain\b|downpour/, 'rain'], [/rainbow|colorful|gradient/, 'mdi:looks'], [/moon|night/, 'moon'], [/star|galaxy|universe|nebula|milky|aurora/, 'mdi:star-four-points'],
+  [/mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/, 'mdi:planet'], [/sea|wave|beach|shore|river|flow|sail/, 'mdi:waves'], [/flower|blossom|sunflower|spring/, 'mdi:flower'],
+  [/forest|grove|wood|grass|field|leaves|fall|herbal|haystack/, 'leaf'], [/mountain|desert|cave/, 'mdi:image-filter-hdr'], [/party|danc|carnival|festival|parade|music/, 'mdi:party-popper'],
+  [/game|sport|a&m/, 'mdi:trophy'], [/sun|summer|bright|warm|white/, 'sun'], [/off/, 'power'],
+];
+const sceneIcon = (opt) => { const k = sceneKey(opt), hit = SCENE_ICONS.find(([re]) => re.test(k)); return hit ? hit[1] : 'sparkle'; };
+
+/* ---------------------------------------------------------------- Pictures of light scenes by name (see 04e) */
+const SCENE_IMAGES = {};
+
 /* ================================================================== Styles (everything scales with --u = px per design unit) */
 const STYLES = `
 :host { display: block; }
@@ -1582,6 +1628,30 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .dev.on > ha-icon, .dev.on > ha-state-icon { color: rgba(10, 24, 60, .88); }
 .dev.on.dk > .ic, .dev.on.dk > ha-icon, .dev.on.dk > ha-state-icon { color: #fff; }
 .lamp.na, .dev.na { opacity: .45; }
+/* a light strip: a wide pill with symbol, name and running scene (upright on a turned plan) */
+.lamp.wide { --ls: max(34px, calc(52 * var(--u))); --wl: max(150px, calc(var(--w) * var(--u))); width: var(--wl); margin-left: calc(var(--wl) / -2); border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: calc(var(--ls) * .24); padding: 0 calc(var(--ls) * .4); }
+.lamp.wide.up { width: var(--ls); height: var(--wl); margin: calc(var(--wl) / -2) 0 0 calc(var(--ls) / -2); flex-direction: column; padding: calc(var(--ls) * .4) 0; }
+.lamp.wide > .disc, .lamp.wide > .rip { border-radius: 999px; }
+.lamp.wide > .halo { inset: calc(var(--ls) * -.5); border-radius: 999px; background: rgba(var(--c), .3); filter: blur(calc(var(--ls) * .3)); }
+.lamp.wide > .ring { display: none; }
+.lamp.wide > .wic { position: relative; border-radius: 0; flex: none; display: grid; place-items: center; width: calc(var(--ls) * .66); height: calc(var(--ls) * .66); font-size: calc(var(--ls) * .54); --mdc-icon-size: calc(var(--ls) * .54); transition: color .3s; }
+.lamp.wide > .wic .ic { stroke-width: 1.95; }
+.lamp.wide > .wic ha-icon { color: inherit; }
+.lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: max(12px, calc(17 * var(--u))); letter-spacing: -.01em; transition: color .3s; }
+.lamp.wide .wtx b { flex: none; font-weight: 650; }
+.lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
+.lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
+.lamp.wide.up .wtx small { min-height: 0; }
+.lamp.wide.on > .wic, .lamp.wide.on > .wtx { color: rgba(44, 30, 2, .9); }
+.lamp.wide.on > .wic .ic { --ip: currentColor; }
+.lamp.wide.on.dk > .wic, .lamp.wide.on.dk > .wtx { color: #fff; }
+.lamp.wide:hover { transform: scale(1.02); }
+.lamp.wide.pressed { transform: scale(.98); }
+.lamp.wide.hid { transform: scale(.9); }
+.scim { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.scim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.scim img ~ * { visibility: hidden; }
 .lamp:hover, .dev:hover { transform: scale(1.08); }
 .lamp.pressed, .dev.pressed { transform: scale(.9); transition-duration: .12s; }
 .lamp .rip, .dev .rip { inset: 0; border: 1.5px solid rgba(var(--c), .9); box-shadow: 0 0 calc(var(--ls) * .25) rgba(var(--c), .5), inset 0 0 calc(var(--ls) * .2) rgba(var(--c), .35); opacity: 0; }
@@ -2126,6 +2196,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .mseg button.act { color: var(--t1); }
 .mseg .knob { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 8px; background: rgba(255, 255, 255, .17);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 0 0 1px rgba(255, 255, 255, .08); transform: translateX(calc(100% * var(--i, 0))); transition: transform var(--sp-ms) var(--sp); }
+.mi[hidden], .mh[hidden] { display: none; }
+.mfind { position: sticky; top: 0; z-index: 2; display: block; width: calc(100% - 12px); height: 38px; margin: 4px 6px 6px; padding: 0 12px; box-sizing: border-box; border: 0; border-radius: 11px; outline: none; font: inherit; font-size: 16px; color: var(--t1);
+  background: rgba(78, 78, 86, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.mfind::placeholder { color: var(--t3); }
 .mnote { padding: 8px 12px 6px; font-size: 12px; line-height: 1.4; color: var(--t3); }
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 
@@ -2199,6 +2273,8 @@ const STYLES_L = `
 .lt .pshell { background: linear-gradient(165deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .76)), rgba(246, 247, 250, .6);
   box-shadow: inset 0 1px 0 #fff, 0 40px 120px rgba(30, 40, 60, .22), 0 12px 34px rgba(30, 40, 60, .14); }
 .lt .pshell::before { background: linear-gradient(145deg, rgba(0, 0, 0, .08), rgba(0, 0, 0, .03)); }
+.lt .lamp.wide:not(.on) > .wic, .lt .lamp.wide:not(.on) > .wtx { color: rgba(28, 28, 30, .72); }
+.lt .mfind { background: rgba(236, 237, 242, .98); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
 .lt .menu { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(246, 247, 250, .95)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 26px 70px rgba(30, 40, 60, .25); }
 .lt .hvac { background: rgba(0, 0, 0, .06); box-shadow: none; }
 .lt .hvac .knob { background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
@@ -2608,6 +2684,7 @@ class GlassFloorplanCard extends HTMLElement {
   /* a device's glass button on the plan – or (tile) the same button inside a button of an own tile */
   _markerHtml(e, tile) {
     const tag = tile ? 'span' : 'button', open = (cls, k) => `<${tag} class="${cls}${tile ? ' tk' : ''}" data-e="${esc(e.entity)}" data-k="${k}"${tile ? '' : ` style="${this._G.at(e.at)}" aria-label="${esc(this._name(e))}"`}>`;
+    if (e.kind === 'light' && e.width && !tile) return this._stripHtml(e, open);
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
@@ -2667,7 +2744,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); (e.members || []).forEach((m) => ids.add(m)); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -2767,6 +2844,8 @@ class GlassFloorplanCard extends HTMLElement {
     for (const [eid, el] of Object.entries(this._mk)) {
       const e = eid === '__door' ? M.door : M.ents.find((x) => x.entity === eid);
       if (!e?.at) continue;
+      // a light strip stays where it was put, at full size
+      if (e.width) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room], cl = el.classList;
       // full size in cm (as in the styles: 52, 50 or 44 × --u)
@@ -2888,6 +2967,7 @@ class GlassFloorplanCard extends HTMLElement {
   _markerTap(e, el) { this._act(e.tap, { entity: e.entity, el, name: this._name(e), own: () => this._markerOwn(e, el) }); }
   _markerOwn(e, el) {
     const d = domainOf(e.entity);
+    if (e.kind === 'light' && e.width) { this._stripMenu(e, el); return; }
     if (e.kind === 'light') { this._toggleLamp(e); return; }
     if (e.kind === 'cover') { this._hideTip(); this._coverToggle(e.entity); this._ripple(el); return; }
     if (e.kind === 'media' || e.kind === 'climate' || d === 'lock' || d === 'sensor' || d === 'binary_sensor' || d === 'camera' || d === 'alarm_control_panel') {
@@ -3016,6 +3096,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._switchLamp(l, want, from);
   }
   _switchLamp(l, want, from) {
+    if (!want && this._stripPick) delete this._stripPick[l.entity];
     const st = this._hass.states[l.entity];
     this._optimistic[l.entity] = { on: want, until: Date.now() + 2500 };
     this._kickOptimistic();
@@ -3093,6 +3174,7 @@ class GlassFloorplanCard extends HTMLElement {
   _valueText(e) {
     const st = this._st(e.entity), d = domainOf(e.entity);
     if (unavailable(st)) return t('offline');
+    if (e.kind === 'light' && e.width) return this._stripText(e);
     if (e.kind === 'light') return isOn(st) ? (dimmable(st) ? `${briPct(st)} %` : t('on')) : t('off');
     if (e.kind === 'media') return this._mediaLabel(st);
     if (e.kind === 'cover') return this._coverText(st);
@@ -3233,6 +3315,7 @@ class GlassFloorplanCard extends HTMLElement {
     c.setAttribute('stroke-dasharray', on && dim ? `${b} 100` : '0 100');
     c.style.opacity = on && dim ? '1' : '0';
     el.setAttribute('aria-pressed', on);
+    if (l.width && el.classList.contains('wide')) this._updStripEl(l, el);
     if (on && !wasOn && this._shown) this._ignite(el);
   }
 
@@ -3254,7 +3337,8 @@ class GlassFloorplanCard extends HTMLElement {
         continue;
       }
       if (!el) { if (e.kind === 'cover') this._updCoverWindows(e); continue; }
-      this._updDevEl(e, el);
+      // (a light strip keeps the light's own colour, set in _updLights)
+      if (!e.width) this._updDevEl(e, el);
     }
     this._updOpenings();
     // front door: shows as opened for a minute
@@ -7857,6 +7941,117 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 });
 
+/* ================================================================== Light strips on the plan (see 04e): button, scene menu */
+Object.assign(GlassFloorplanCard.prototype, {
+  _stripHtml(e, open) {
+    return `${open(`lamp wide${this._M.rot ? ' up' : ''}`, 'light').replace(' style="', ` style="--w:${(e.width / this._M.D).toFixed(1)};`)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}<i class="wic">${this._iconHtml(e.icon || 'strip')}</i><span class="wtx"><b>${esc(this._name(e))}</b><small></small></span></button>`;
+  },
+
+  /* the scenes of a strip: { entity, options, current } – from its select entity, else the light's effects */
+  _stripScenes(e) {
+    const S = this._hass.states, sel = e.scene && S[e.scene], a = S[e.entity]?.attributes || {}, opt = this._stripPick?.[e.entity];
+    const src = sel ? { select: e.scene, options: sel.attributes.options || [], current: unavailable(sel) ? null : sel.state } : { select: null, options: a.effect_list || [], current: a.effect || null };
+    // what was just picked shows at once
+    if (opt) { if (opt.until > Date.now() && src.current !== opt.option) src.current = opt.option; else delete this._stripPick[e.entity]; }
+    // a state never has spaces at its ends, an option may
+    src.current = src.options.find((o) => o === src.current) || src.options.find((o) => String(o).trim() === String(src.current ?? '').trim()) || null;
+    return src;
+  },
+  _stripText(e) {
+    const st = this._st(e.entity);
+    if (unavailable(st)) return t('offline');
+    if (!isOn(st)) return t('off');
+    const cur = this._stripScenes(e).current;
+    return cur ? `${t('on')} · ${sceneParts(cur).name}` : t('on');
+  },
+  /* the scene's own picture, or a symbol that fits its name */
+  _sceneIconHtml(opt) {
+    const own = this._iconHtml(sceneIcon(opt)), url = SCENE_IMAGES[sceneKey(opt)];
+    return url && sceneParts(opt).group !== 'DIY' ? `<span class="scim"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${own}</span>` : own;
+  },
+  /* a picture that does not load gives way to the symbol */
+  _sceneImages(root) { root.querySelectorAll('.scim img').forEach((i) => i.addEventListener('error', () => i.remove(), { once: true })); },
+
+  _updStripEl(e, el) {
+    const on = isOn(this._st(e.entity)), cur = on ? this._stripScenes(e).current : null, ic = el.querySelector('.wic'), txt = this._stripText(e);
+    const sm = el.querySelector('.wtx small');
+    if (sm.textContent !== txt) sm.textContent = txt;
+    el.setAttribute('aria-label', `${this._name(e)}: ${txt}`);
+    const want = cur || '';
+    if (ic.dataset.s !== want) { ic.dataset.s = want; ic.innerHTML = cur ? this._sceneIconHtml(cur) : this._iconHtml(e.icon || 'strip'); this._sceneImages(ic); }
+  },
+
+  /* tap: off / on and the scenes */
+  _stripMenu(e, el) {
+    if (this._menuAnchor === el && this._menu.classList.contains('open')) { this._closeMenu(); return; }
+    const st = this._st(e.entity);
+    if (unavailable(st)) { this._toast(t('notReachable', this._name(e))); return; }
+    this._hideTip();
+    const on = isOn(st), sc = this._stripScenes(e);
+    this._openMenu(el, [
+      { head: `${this._name(e)} · ${this._stripText(e)}` },
+      { label: t(on ? 'turnOff' : 'turnOn'), icon: 'power', onClick: () => this._switchLamp(e, !on) },
+      ...(sc.options.length ? [{ label: t(on ? 'changeScene' : 'pickScene'), sub: sc.current ? t(on ? 'sceneNow' : 'sceneLast', sceneParts(sc.current).name) : '', iconHtml: sc.current ? this._sceneIconHtml(sc.current) : icon('sparkle'), keep: true, onClick: () => this._stripSceneMenu(e, el) }] : []),
+    ]);
+    this._sceneImages(this._menu);
+  },
+  _stripSceneMenu(e, el) {
+    const sc = this._stripScenes(e), on = isOn(this._st(e.entity));
+    el.classList.remove('open');
+    const items = [{ label: t('back'), icon: 'back', keep: true, onClick: () => { this._menuAnchor = null; this._stripMenu(e, el); } }];
+    let group = null;
+    for (const o of sc.options) {
+      const p = sceneParts(o);
+      if (p.group !== group) { group = p.group; items.push({ head: group ? tf(`scg_${group.toLowerCase()}`, group) : t('scenes') }); }
+      const act = on && o === sc.current;
+      items.push({ label: p.name, iconHtml: this._sceneIconHtml(o), act, check: true, onClick: () => this._stripPickScene(e, o) });
+    }
+    this._openMenu(el, items);
+    const m = this._menu;
+    this._sceneImages(m);
+    if (sc.options.length > 12) {
+      const f = mk('input', 'mfind');
+      f.type = 'search'; f.placeholder = t('findScene'); f.setAttribute('aria-label', t('findScene'));
+      f.addEventListener('input', () => {
+        const q = f.value.trim().toLowerCase();
+        let head = null, any = false;
+        for (const c of [...m.children]) {
+          if (c.classList.contains('mh')) { if (head) head.hidden = !any; head = c; any = false; continue; }
+          if (!head) continue;
+          c.hidden = !!q && !c.textContent.toLowerCase().includes(q);
+          any ||= !c.hidden;
+        }
+        if (head) head.hidden = !any;
+      });
+      m.firstElementChild.after(f);
+    }
+    m.scrollTop = 0;
+  },
+  /* a strip that is off is switched on first: Govee lights take a scene only a moment later */
+  async _stripPickScene(e, option) {
+    const on = isOn(this._st(e.entity)), sc = this._stripScenes(e), wait = on ? 0 : 3000;
+    this._stripPick = { ...this._stripPick, [e.entity]: { option, until: Date.now() + wait + 6000 } };
+    const token = this._stripPick[e.entity];
+    try {
+      if (!on) {
+        this._optimistic[e.entity] = { on: true, until: Date.now() + wait + 2500 };
+        this._kickOptimistic();
+        if (sc.select) { await this._call('light', 'turn_on', { entity_id: e.entity }); await new Promise((r) => setTimeout(r, wait)); }
+      }
+      this._update(true);
+      // another scene was picked, or the strip was switched off, in the meantime
+      if (this._stripPick?.[e.entity] !== token) return;
+      if (sc.select) await this._call('select', 'select_option', { entity_id: sc.select, option });
+      else await this._call('light', 'turn_on', { entity_id: e.entity, effect: option });
+      setTimeout(() => this._update(true), 6100);
+    } catch (err) {
+      if (this._stripPick) delete this._stripPick[e.entity];
+      delete this._optimistic[e.entity];
+      this._update(true);
+    }
+  },
+});
+
 /* ================================================================== Floor plan editor: styles (same glass language as the card) */
 const EDITOR_STYLES = `
 dialog.ed { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #08090c; color: var(--t1); overflow: hidden; }
@@ -8684,7 +8879,11 @@ class GfcEditor extends HTMLElement {
     c.layout = this._mode === 'phone' || c.layout === 'mobile' ? 'mobile' : 'desktop';
     delete c.underlay;
     // the same outline as on the dashboard: all floors at one scale
-    if (this._fls?.length > 1 && c.floor_scale !== 'own') c._floorRects = floorsRects(this._fls.filter((f) => f.id !== this._fl).map((f) => f.rooms || []));
+    if (this._fls?.length > 1 && c.floor_scale !== 'own') {
+      const others = this._fls.filter((f) => f.id !== this._fl);
+      c._floorRects = floorsRects(others.map((f) => f.rooms || []));
+      c._floorStrips = stripsOf(others.map((f) => f.entities || []));
+    }
     return c;
   }
   /* The visible part of the plan is exactly the card's own – except: fixed while something is dragged, and the
@@ -8902,7 +9101,7 @@ class GfcEditor extends HTMLElement {
     }
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
-    const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0]]; };
+    const onCard = (el) => { const b = !el || el.classList.contains('hid') || this._bare() ? null : this._cardBox(el); return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[2] - b[0], b[3] - b[1]]; };
     // a window / door contact: on the middle of its window
     const onWin = (eid) => {
       const el = !this._bare() && [...(card?.shadowRoot?.querySelectorAll('.wsn') || [])].find((x) => x.dataset.s.split(' ').includes(eid)), b = el && this._cardBox(el);
@@ -8911,11 +9110,13 @@ class GfcEditor extends HTMLElement {
     if (!this._bare()) c.entities.forEach((e, i) => {
       const on = (sel?.t === 'ent' && sel.i === i) || !!this._fxSel?.has(i), m = e.at && (onCard(card?._mk?.[this._cid(e)]) || onWin(e.entity));
       // a selected device without a button there (plan: false, another layer) is shown where it is
-      const [x, y, w] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
+      const [x, y, w, h] = m || (on && e.at ? [...this.P(e.at[0], e.at[1]), 34 * F.k] : []);
       if (x == null) return;
-      const out = !c.rooms.some((r) => inRoomCfg(r, e.at));
+      // a light strip: as wide as its button, and it may stand outside the rooms
+      const strip = +e.width > 0 && h;
+      const out = !strip && !c.rooms.some((r) => inRoomCfg(r, e.at));
       const fx = fxMembers(e);
-      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
+      html += `<div class="emk${on ? ' sel' : ''}${m ? '' : ' ghost'}${out ? ' warn' : ''}${fx ? ' fx' : ''}" data-k="mk" data-i="${i}"${fx ? ` data-n="${fx.length}"` : ''} style="left:${x}px;top:${y}px;--s:${w.toFixed(1)}px${strip ? `;height:${h.toFixed(1)}px;margin-top:${(-h / 2).toFixed(1)}px;border-radius:999px` : ''}" title="${esc(e.name || hs.states?.[e.entity]?.attributes?.friendly_name || e.entity)}"></div>`;
     });
     const dm = c.door?.at && onCard(card?._mk?.__door);
     if (c.door?.at && (dm || sel?.t === 'door')) {
@@ -10855,6 +11056,13 @@ Object.assign(GfcEditor.prototype, {
     if (kind === 'light') {
       I.append(this._el(`<h3>${esc(t('ed_lampOptions'))}</h3>`));
       I.append(this._fieldEl(t('ed_watt'), this._inp(e.watt ?? '', (v) => { if (v > 0) e.watt = v; else delete e.watt; }, { num: true, type: 'number', placeholder: '–' }), true));
+      const wide = +e.width > 0;
+      I.append(this._fieldEl(t('ed_strip'), this._tglEl(wide, (on) => this._change(() => { if (on) e.width = 400; else delete e.width; }, { keepSel: true })), true));
+      if (wide) {
+        I.append(this._fieldEl(t('ed_stripWidth'), this._inp(e.width, (v) => { if (v >= 60) e.width = Math.min(5000, Math.round(v)); }, { num: true, type: 'number', placeholder: '400' }), true));
+        I.append(this._fieldEl(t('ed_stripScene'), this._drop(this._entityOptions((id) => domainOf(id) === 'select', t('ed_stripEffects')), e.scene, (v) => { if (v) e.scene = v; else delete e.scene; })));
+        I.append(this._el(`<p class="small">${esc(t('ed_stripHelp'))}</p>`));
+      }
       I.append(this._fieldEl(t('ed_beams'), this._segEl([['0', t('ed_glow')], ['1', '1'], ['2', '2'], ['3', '3']], String(e.beams || 0), (v) => this._change(() => { if (+v) e.beams = +v; else delete e.beams; }, { keepSel: true }))));
       if (!hasColor(st) && !hasTemp(st)) I.append(this._fieldEl(t('ed_kelvin'), this._inp(e.kelvin ?? '', (v) => { if (v >= 1500 && v <= 9000) e.kelvin = v; else delete e.kelvin; }, { num: true, type: 'number', placeholder: '2700' }), true));
       I.append(this._fieldEl(t('ed_planButton'), this._tglEl(e.plan !== false, (on) => this._change(() => { if (on) delete e.plan; else e.plan = false; }, { keepSel: true })), true));
@@ -13150,6 +13358,8 @@ Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
+  ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
+  ed_stripHelp: 'Shows on / off and the running scene. A tap offers to switch it off and to pick a scene. It may stand outside the rooms.',
   ed_lightScenes: 'Golden hours and Relax for lights',
   ed_lightScenesHelp: 'In rooms whose Home Assistant area has a “… Daylight” script, turning a light on runs that script for the whole room, and tapping a light that is on offers Off, Golden hours and Relax.',
 });
@@ -13157,6 +13367,8 @@ Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
+  ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',
+  ed_stripHelp: 'Zeigt an / aus und die laufende Szene. Ein Tipp bietet Ausschalten und die Szenen an. Sie darf außerhalb der Räume stehen.',
   ed_lightScenes: 'Goldene Stunden und Entspannen für Lichter',
   ed_lightScenesHelp: 'In Räumen, deren Home-Assistant-Bereich ein Skript „… Daylight“ hat, startet das Einschalten eines Lichts dieses Skript für den ganzen Raum. Ein Tipp auf ein Licht, das an ist, bietet Aus, Goldene Stunden und Entspannen.',
 });

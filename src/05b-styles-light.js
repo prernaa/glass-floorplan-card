@@ -56,6 +56,8 @@ const STYLES_L = `
 .lt .pshell { background: linear-gradient(165deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .76)), rgba(246, 247, 250, .6);
   box-shadow: inset 0 1px 0 #fff, 0 40px 120px rgba(30, 40, 60, .22), 0 12px 34px rgba(30, 40, 60, .14); }
 .lt .pshell::before { background: linear-gradient(145deg, rgba(0, 0, 0, .08), rgba(0, 0, 0, .03)); }
+.lt .lamp.wide:not(.on) > .wic, .lt .lamp.wide:not(.on) > .wtx { color: rgba(28, 28, 30, .72); }
+.lt .mfind { background: rgba(236, 237, 242, .98); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
 .lt .menu { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(246, 247, 250, .95)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 26px 70px rgba(30, 40, 60, .25); }
 .lt .hvac { background: rgba(0, 0, 0, .06); box-shadow: none; }
 .lt .hvac .knob { background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }

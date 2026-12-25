@@ -82,6 +82,21 @@ A room gets these when its Home Assistant area has a script whose name ends in *
 
 Nothing has to be set in the card: give another area such a script and its lights work the same way. The light's own area in Home Assistant counts, not the room it is drawn in. To change a single light only, drag its slider in the room's pop-up. Rooms without the script keep plain on / off. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) switches it off everywhere.
 
+## Light strips: a wide button
+
+A long light – permanent lights along the roof, an LED strip – can be a wide button with its name, *On* / *Off*, the running scene and that scene's icon. In the light's settings switch on **Wide light strip**, set its length and choose the entity that lists its scenes (a `select`, as the Govee integrations create; without one the light's own effects are used). It may stand outside the rooms, e.g. below the garden: the plan makes room for it, on every floor, so all floors keep the same scale.
+
+A tap opens a menu: *Turn off* (or *Turn on*) and *Change scene*, with a search for long lists. A strip that is off is switched on first and gets the scene three seconds later, as Govee lights need. Scenes without a picture of their own show a symbol that fits their name. A `tap_action` of its own replaces the menu.
+
+```yaml
+entities:
+  - entity: light.permanent_lights
+    name: Roof lights
+    at: [330, 1826]
+    width: 760                       # length in cm
+    scene: select.permanent_lights_scene
+```
+
 ## Fixtures: several bulbs as one lamp
 
 A ceiling light with three smart bulbs can be one button on the plan. In the editor, Shift-click (or ⌘ / Ctrl-click) the bulbs on the plan, or select one bulb and use *Merge with other bulbs* on a touch screen, then click **Merge into one fixture**. The first bulb keeps its place (moved to the middle of them all) and its settings. **Split into single bulbs** in its settings puts them back; *Add bulbs* and the ✕ on a bulb change it.
@@ -252,6 +267,8 @@ mobile:
 | `kelvin`, `color` | Display colour for lamps without colour information |
 | `group` | Lights only: more bulbs that make one fixture with this one (see *Fixtures*) |
 | `beams` | 1–6 light cones (spots) instead of a round glow |
+| `width` | Lights only: a wide button of this length in cm (see *Light strips*) |
+| `scene` | With `width`: the `select` entity that lists the light's scenes |
 | `reach` | Glow radius in cm |
 | `plan: false` | No button on the plan (glow and pop-up tile only) |
 | `opening` | Window and door contacts: shown on the nearest window / front door of their room automatically. `true` puts any entity there (door opener, lock, switch …), `false` keeps it a round button. |
