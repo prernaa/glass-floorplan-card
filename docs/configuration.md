@@ -86,14 +86,14 @@ Nothing has to be set in the card: give another area such a script and its light
 
 A long light – permanent lights along the roof, an LED strip – can be a wide button with its name, *On* / *Off*, the running scene and that scene's icon. In the light's settings switch on **Wide light strip**, set its length and choose the entity that lists its scenes (a `select`, as the Govee integrations create; without one the light's own effects are used). It may stand outside the rooms, e.g. below the garden: the plan makes room for it, on every floor, so all floors keep the same scale.
 
-A tap opens a menu: *Turn off* (or *Turn on*) and *Change scene*, with a search for long lists. A strip that is off is switched on first and gets the scene three seconds later, as Govee lights need. Scenes without a picture of their own show a symbol that fits their name. A `tap_action` of its own replaces the menu.
+A tap opens a menu: *Turn off* (or *Turn on*) and *Change scene*, with a search for long lists. A strip that is off is switched on first and gets the scene three seconds later, as Govee lights need. Govee's built-in scenes show Govee's own icons, loaded from its image server; DIY scenes, other brands and a dashboard without internet get a symbol that fits the name. A `tap_action` of its own replaces the menu.
 
 ```yaml
 entities:
   - entity: light.permanent_lights
     name: Roof lights
     at: [330, 1826]
-    width: 760                       # length in cm
+    width: 1000                      # length in cm
     scene: select.permanent_lights_scene
 ```
 

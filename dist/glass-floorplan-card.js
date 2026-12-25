@@ -1406,14 +1406,159 @@ const SCENE_ICONS = [
   [/halloween/, 'mdi:halloween'], [/easter/, 'mdi:egg-easter'], [/patrick|leprechaun/, 'mdi:clover'], [/valentine|romantic|love|care|hug/, 'mdi:heart'],
   [/thanksgiving/, 'mdi:turkey'], [/mother|father|children|baby/, 'mdi:human-male-female-child'], [/diwali|candle/, 'candle'], [/sunrise|morning/, 'sunrise'], [/sunset|dusk|twilight|afternoon/, 'sunset'],
   [/snow|winter|sled/, 'snowflake'], [/fire|flame/, 'flame'], [/rain\b|downpour/, 'rain'], [/rainbow|colorful|gradient/, 'mdi:looks'], [/moon|night/, 'moon'], [/star|galaxy|universe|nebula|milky|aurora/, 'mdi:star-four-points'],
-  [/mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/, 'mdi:planet'], [/sea|wave|beach|shore|river|flow|sail/, 'mdi:waves'], [/flower|blossom|sunflower|spring/, 'mdi:flower'],
+  [/mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/, 'mdi:earth'], [/sea|wave|beach|shore|river|flow|sail/, 'mdi:waves'], [/flower|blossom|sunflower|spring/, 'mdi:flower'],
   [/forest|grove|wood|grass|field|leaves|fall|herbal|haystack/, 'leaf'], [/mountain|desert|cave/, 'mdi:image-filter-hdr'], [/party|danc|carnival|festival|parade|music/, 'mdi:party-popper'],
   [/game|sport|a&m/, 'mdi:trophy'], [/sun|summer|bright|warm|white/, 'sun'], [/off/, 'power'],
 ];
 const sceneIcon = (opt) => { const k = sceneKey(opt), hit = SCENE_ICONS.find(([re]) => re.test(k)); return hit ? hit[1] : 'sparkle'; };
 
-/* ---------------------------------------------------------------- Pictures of light scenes by name (see 04e) */
-const SCENE_IMAGES = {};
+/* ---------------------------------------------------------------- Pictures of light scenes by name (see 04e)
+ * Govee's own scene icons, as its app shows them (scene library of the Permanent Outdoor Lights Pro, H706C), loaded from
+ * Govee's image server: [on light glass, on dark glass]. Without internet the card falls back to a symbol. */
+const SCENE_IMG_BASE = 'https://d1f2504ijhdyjw.cloudfront.net/';
+const SCENE_IMAGES = {
+  "sunrise": ["deals-img/08070a5ba20c0f3e11114563b931d961-new_light_btn_scenes_morning%403x.png", "deals-img/a76af9e9c06898981282d5fb74930645-new_light_btn_scenes_morning_dark%403x.png"],
+  "sunset": ["scence-img/b2436666e39e49d75608997e1f5ace65-new_light_btn_scenes_sunset%403x.png", "scence-img/73337f4bea682300e3d46243ae3d3316-new_light_btn_scenes_sunset_dark%403x.png"],
+  "sunset glow": ["deals-img/5c0137ced3a707fc90ce6ba5264ee7e0-new_light_btn_scenes_sunset_glow%403x.png", "deals-img/9d798432cecced92edf933e2c5d39c78-new_light_btn_scenes_sunset_glow_dark%403x.png"],
+  "nebula": ["deals-img/9978964860b46180aec6e40ed4cdf6e1-new_light_btn_scenes_xingyun.png", "deals-img/760d983d949811607ed6d92ae87723a2-new_light_btn_scenes_xingyun_dark.png"],
+  "moonlight": ["img/3b036e15899311501ceda23da187762f-new_light_btn_scenes_moonlight%403x.png", "img/c874bd9ec0de6f93a742cbf77917b12e-new_light_btn_scenes_moonlight_dark%403x.png"],
+  "star": ["deals-img/a245276d6cdb756255e7288fd65a7931-new_light_btn_scenes_star_flash.png", "deals-img/ddfe4082c144fb03250ae121c0f2d21e-new_light_btn_scenes_star_flash_dark.png"],
+  "universe": ["img/44ff0ccc9173ffb9a7ab30415bffc249-new_light_btn_scenes_universe%403x.png", "img/8c2c7aa0b04d74a4c7dc5dc245ba0d2a-new_light_btn_scenes_universe_dark%403x.png"],
+  "rainbow": ["img/c1068ace12a82ee32333f5c35bbc154e-new_light_btn_scenes_four_color%403x.png", "img/6b7e891d014ba5742fbbc02368e077e9-new_light_btn_scenes_four_color_dark%403x.png"],
+  "forest": ["img/89660c742b8fe41f19df9c0d703e4d8b-new_light_btn_scenes_green_forest%403x.png", "img/9a2b148cc02374c1feeede17c0662901-new_light_btn_scenes_green_forest_dark%403x.png"],
+  "aurora": ["img/57547e4df41a0435e0564d4688a4a6fd-new_light_btn_scenes_northern_light%403x.png", "img/612b6d13221d3814f225b7a8435dc1b2-new_light_btn_scenes_northern_light_dark%403x.png"],
+  "karst cave": ["img/4041497fbd8aa805ae136c908fc5de77-new_light_btn_scenes_karst%403x.png", "img/7214d42eed26f1effca53b36308a8b2d-new_light_btn_scenes_karst_dark%403x.png"],
+  "wave": ["img/408ab6a892d9a87149986dacf5d0d747-new_light_btn_scenes_sea_wave%403x.png", "img/8384b497c969ed95108c127c29354fab-new_light_btn_scenes_sea_wave_dark%403x.png"],
+  "cornfield": ["img/0ab6b5249437e9d0aea7e45ca9433804-new_light_btn_scenes_cornfield%403x.png", "img/5bb03f6ac5e707745b65b01362dc8b92-new_light_btn_scenes_cornfield_dark%403x.png"],
+  "rustling leaves": ["img/fcd5d6cfea25f4ed5a2b51ea08ab8cdd-new_light_btn_scenes_green_shadow%403x.png", "img/28e90272452f261d8c4ad8f9fd09c707-new_light_btn_scenes_green_shadow_dark%403x.png"],
+  "flower field": ["img/99eb7a7615e2219d361d2482ec07cb2d-new_light_btn_scenes_huahai%403x.png", "img/58793e611dc304a9d81b752a4d6f6684-new_light_btn_scenes_huahai_dark%403x.png"],
+  "firefly": ["deals-img/7486a2f026b35075180ce67a11eb00c9-new_light_btn_scenes_yinghuo%403x.png", "deals-img/7d0a6914607ac8c48160c58b21ce704b-new_light_btn_scenes_yinghuo_dark%403x.png"],
+  "fire": ["img/6a4f1c125721c2b07e10a551223e603d-new_light_btn_scenes_fire%403x.png", "img/5b5cd217379f7f729a5cc49c9d215d84-new_light_btn_scenes_fire_dark%403x.png"],
+  "cherry blossoms": ["deals-img/2c51b6e9803036e8e698b206ad196094-new_light_btn_scenes_luoying.png", "deals-img/9d3c40fc3ccd351f7704f7b8ab10f6d0-new_light_btn_scenes_luoying_dark.png"],
+  "spring": ["img/1b3b1ad0b4b91d79cfc8e4e3e8a254fb-new_light_btn_scenes_spring%403x.png", "img/c34335d5cebc5015430d598533d00407-new_light_btn_scenes_spring_dark%403x.png"],
+  "summer": ["img/99c6631bece4f5204ad8a95f38ddcf8b-new_light_btn_scenes_summer%403x.png", "img/87e8e88f42596685530986587a1a6e8c-new_light_btn_scenes_summer_dark%403x.png"],
+  "fall": ["img/e7d4ad0d5e347a6ad55f0bd2e66d0570-new_light_btn_scenes_fall%403x.png", "img/fff64afab08960196984e3e3dc08260a-new_light_btn_scenes_fall_dark%403x.png"],
+  "winter": ["img/f65bb3c1dff68b8bb7655350329aa65e-new_light_btn_scenes_winter%403x.png", "img/775ede6eff53b0d4ebe280d411aafa36-new_light_btn_scenes_winter_dark%403x.png"],
+  "downpour": ["deals-img/4c728c962a49a1d4d0cc22e95ee2bb43-new_light_btn_scenes_baoyu.png", "deals-img/419a91351f6db513ede6e25bccc8bd03-new_light_btn_scenes_baoyu_dark.png"],
+  "desert b": ["deals-img/22a71273bd01620d2d5095805cbb6a64-new_light_btn_scenes_desert%403x.png", "deals-img/d031b536ad574eea9bd3df1eb07e23a3-new_light_btn_scenes_desert_dark%403x.png"],
+  "sand grains": ["deals-img/62d4bb91cffaa9daaa48a8f3d0d245ff-new_light_btn_scenes_arrakis.png", "deals-img/3957cc7dbb10c5ccf12cf8648c659e2c-new_light_btn_scenes_arrakis_dark.png"],
+  "grassland": ["img/5fac0aaa5cfe0ddd78c8602a2a6dc1bb-new_light_btn_scenes_grassland%403x.png", "img/c240777091576a8af1bcfad3e7044fa2-new_light_btn_scenes_grassland_dark%403x.png"],
+  "mountain forest": ["deals-img/04478f3e31d4897fbb4936ba89479a76-new_light_btn_scenes_shanlin%403x.png", "deals-img/45373c55e884604dc9e549f4a29d8d4f-new_light_btn_scenes_shanlin_dark%403x.png"],
+  "sky": ["img/372baf81587a08a8145bb81d65d4d947-new_light_btn_scenes_sky%403x.png", "img/70acd1a0eeadaa2c9fc89c589d35af53-new_light_btn_scenes_sky_dark%403x.png"],
+  "sailboat": ["deals-img/02b4b338fb57cc5c75ffa655df0af424-%E5%B8%86%E8%88%B9.png", "deals-img/035180117e4ce5dc65a821f47685ef06-%E5%B8%86%E8%88%B9_dark.png"],
+  "christmas": ["img/4b638c2c79413589e4d24e167bd4d698-new_light_btn_scenes_christmas%403x.png", "img/1e782af903c0f18d6cec9208cdaea638-new_light_btn_scenes_christmas_dark%403x.png"],
+  "christmas tree": ["deals-img/a27a752b554b80f3ec5bab376f6ae61c-new_light_btn_scenes_shegndanshu.png", "deals-img/3d066514c0e20e2219b9000c4243a53c-new_light_btn_scenes_shegndanshu_dark.png"],
+  "christmas gift": ["deals-img/890f7b49691e4307d914b671c7423294-new_light_btn_scenes_liwu.png", "deals-img/3fa20a3e4b3ec5e674c6b4aecc3cc71f-new_light_btn_scenes_liwu_dark.png"],
+  "sled": ["deals-img/29ff982bf4647ce8d33a688cfa38f016-new_light_btn_scenes_huaxueqiao.png", "deals-img/8fad389377eb9082819af34331c917a5-new_light_btn_scenes_huaxueqiao_dark.png"],
+  "halloween": ["img/e57e46e0c2ac5c2945f6ff054e8f9ee1-new_light_btn_scenes_halloween%403x.png", "img/b3a3807ff048ce1c3b159a20ab90d5ce-new_light_btn_scenes_halloween_dark%403x.png"],
+  "halloween b": ["deals-img/8eb6cf2fc091812b9f448fcc8db1735a-new_light_btn_scenes_halloweenb%403x.png", "deals-img/bc12de19dcd11307f55add7cc8754fd7-new_light_btn_scenes_halloweenb_dark%403x.png"],
+  "halloween c": ["deals-img/b745be65256176f2a2d9c8afdd74e4a5-new_light_btn_scenes_halloweenc%403x.png", "deals-img/2e92482efe1deec215f1569d103ecc40-new_light_btn_scenes_halloweenc_dark%403x.png"],
+  "halloween d": ["deals-img/73cb4e1a84fd2064e0112405bca0fc6d-new_light_btn_scenes_halloweend%403x.png", "deals-img/a8cfd3aafd3aa2b2caa35de88f76af3d-new_light_btn_scenes_halloweend_dark%403x.png"],
+  "easter": ["deals-img/6c781bec421989413e07f5ff6fcf002b-new_light_btn_scenes_easter.png", "deals-img/3f21e3f189f10de99d09f590147e7913-new_light_btn_scenes_easter_dark.png"],
+  "mother's day": ["img/0557d3fd1d500b1551a2c94ed8d33eae-new_light_btn_scenes_mothers%403x.png", "img/568cdd1499627d0249ffda418a1cbc23-new_light_btn_scenes_mothers_dark%403x.png"],
+  "mother's day b": ["deals-img/db2ef0d20a9a72118d07f366950b6180-new_light_btn_scenes_muiqnjieb.png", "deals-img/d45138cc40df02199f30aab607352491-new_light_btn_scenes_muiqnjieb_dark.png"],
+  "father's day": ["img/1dfad4c0d6dce89445fda0a7ec0aa911-new_light_btn_scenes_fathers%403x.png", "img/af511cacbfb63386c565cc773d376f12-new_light_btn_scenes_fathers_dark%403x.png"],
+  "father's dayb": ["deals-img/bd043dad6d515d869b0c89e2772bd2be-new_light_btn_scenes_fuqinjieb.png", "deals-img/e4988387d858b079c793b05aa9b35eb1-new_light_btn_scenes_fuqinjieb_dark.png"],
+  "birthday": ["img/8d59b8f1eada4e1f53f117899bb9125e-new_light_btn_scenes_birthday%403x.png", "img/5401ad7197d70348c820b62b616709c5-new_light_btn_scenes_birthday_dark%403x.png"],
+  "new years": ["img/d8869591e386312a48d7786e7d568b40-new_light_btn_scenes_new_year%403x.png", "img/4cb0c899ec4ef950bffeb3e0772639ad-new_light_btn_scenes_new_year_dark%403x.png"],
+  "thanksgiving": ["img/5d449e7ad3e54350b9ab9e6a242efcd3-new_light_btn_scenes_thanks_giving%403x.png", "img/2970975f8989fce8e1970624c207cb08-new_light_btn_scenes_thanks_giving_dark%403x.png"],
+  "carnival": ["scence-img/8ba854821352e6b1a260c132d923bda5-new_light_btn_scenes_carnival%403x.png", "scence-img/74d4abaac9644e41416bc331847293c8-new_light_btn_scenes_carnival_dark%403x.png"],
+  "valentine's day": ["img/dec00f4c75f2ced0420e2ddcef9f853e-new_light_btn_scenes_valentines%403x.png", "img/6cfdcddb4d3a75310cdbfb231fe55478-new_light_btn_scenes_valentines_dark%403x.png"],
+  "dance party": ["img/db703dd42f0ea337936ebd04a6251eac-new_light_btn_scenes_prom%403x.png", "img/e23a18a8bf7f3a83406a03324bd70099-new_light_btn_scenes_prom_dark%403x.png"],
+  "party": ["img/ae241784195072ec7ba9a293bfaeb39f-new_light_btn_scenes_party%403x.png", "img/2fdd3bf5c38d5d3c10f9748b4b22f26c-new_light_btn_scenes_party_dark%403x.png"],
+  "dine together": ["deals-img/74db6223c15fa94e208bb5f3b40a5f7e-new_light_btn_scenes_jucan.png", "deals-img/434f0d0f2b42d17d49f27e2b4f4b7d4f-new_light_btn_scenes_jucan_dark.png"],
+  "fireworks": ["img/9910d0a91adc1a755d999baa70b39502-new_light_btn_scenes_fireworks%403x.png", "img/0c44ced83dff4b6991c9709a35d558b7-new_light_btn_scenes_fireworks_dark%403x.png"],
+  "candlelight": ["img/c74f3a816332829a17c3bd97db76b0ae-new_light_btn_scenes_candle%403x.png", "img/a4c971916efa5f440150b296ffa9056e-new_light_btn_scenes_candle_dark%403x.png"],
+  "saint patrick's day": ["deals-img/642aa387315f3f6ca0b5120ea49546d9-new_light_btn_scenes_shengpatelikejie.png", "deals-img/89b6d17e59d112964d427598204ba8a4-new_light_btn_scenes_shengpatelikejie_dark.png"],
+  "hanukkah": ["deals-img/68d9ddcf278b53a64b21ad036bd22075-new_light_btn_scenes_guagnmingjie.png", "deals-img/5ff44bf79c4250d5fa61315e8164363c-new_light_btn_scenes_guagnmingjie_dark.png"],
+  "game day": ["deals-img/edd1dfefc73219af6f17e978462ab1b8-new_light_btn_scenes_bisairi.png", "deals-img/e6d28338f2c3e556dd7a66837a3fa3ff-new_light_btn_scenes_bisairi_dark.png"],
+  "baby shower": ["deals-img/26e88703faa8b30f7592dd89c80bcca2-new_light_btn_scenes_yingyingpaidui.png", "deals-img/da1d6b974d7b8f5066e1142862d0ac6d-new_light_btn_scenes_yingyingpaidui_dark.png"],
+  "winter wonderland": ["deals-img/de17501691315ff56580b8618c40b939-new_light_btn_scenes_dongrixianjing.png", "deals-img/b7f3b805f82dafe0fc85f62f4d197c93-new_light_btn_scenes_dongrixianjing_dark.png"],
+  "leprechaun": ["deals-img/8406f2cf0434bc136513e3ca6239e7ae-new_light_btn_scenes_goblin.png", "deals-img/d5217f611cc2751490ba30c80d75c2d0-new_light_btn_scenes_goblin_dark.png"],
+  "candy cane": ["deals-img/f880d5b5d9b045c2a86ccac776590829-new_light_btn_scenes_guaizhangtang.png", "deals-img/5952b04ac6934755f04e65c1ba3ba1e7-new_light_btn_scenes_guaizhangtang_dark.png"],
+  "christmas wreath": ["deals-img/f389917059da50bf0077671d4941b3f8-new_light_btn_scenes_shengdanhuahuan%403x.png", "deals-img/be695bc8cd8fd98f747ce7bd772ce712-new_light_btn_scenes_shengdanhuahuan_dark%403x.png"],
+  "christmas bell": ["deals-img/383d4060ae9159ae01f2d18969aacf27-new_light_btn_scenes_shengdanling%403x.png", "deals-img/89e7822f1438bfa3308299fca7566699-new_light_btn_scenes_shengdanling_dark%403x.png"],
+  "christmas eve": ["deals-img/fca0441a271b54f5c8b85a7bc22afd27-new_light_btn_scenes_shengdanye.png", "deals-img/8730eb8ce2293bf3287ec7bed298e1b5-new_light_btn_scenes_shengdanye_dark.png"],
+  "easter egg": ["deals-img/cea8de84cb5a874e98f47cde0b51760e-new_light_btn_scenes_fuhuodan.png", "deals-img/c487ef24e8f73400dd1ce23cfdc19fa8-new_light_btn_scenes_fuhuodan_dark.png"],
+  "children's day": ["deals-img/4c0b5115909f3217fd6117bba2286163-new_light_btn_scenes_ertongjie.png", "deals-img/a92bf7e64d786d61e9791cdee361347b-new_light_btn_scenes_ertongjie_dark.png"],
+  "beer festival": ["deals-img/6a0709c1d53c924557be2f775be7d372-new_light_btn_scenes_pijiujie.png", "deals-img/c4a50f2b727c028f513cfdeebf875856-new_light_btn_scenes_pijiujie_dark.png"],
+  "music show": ["deals-img/580019f61e095e5cb1eff127d3d8a0c2-new_light_btn_scenes_yinyuexiu.png", "deals-img/6df32751a71119e53405736391fb00e4-new_light_btn_scenes_yinyuexiu_dark.png"],
+  "amusement": ["deals-img/a0a0f23ee0387329cf88b8a95fdc29a4-new_light_btn_scenes_kuanghuanshengyan.png", "deals-img/059eb2cbf1a4501969f9dc70897d2b25-new_light_btn_scenes_kuanghuanshengyan_dark.png"],
+  "confetti": ["deals-img/b68baa5f21c41fbd4ec9578b43d4a82b-%E7%A4%BC%E8%8A%B1%403x.png", "deals-img/a794705cc312c165ffbdecc538a014ee-%E7%A4%BC%E8%8A%B1_dark%403x.png"],
+  "flower parade": ["deals-img/25ae75427b7b111eed05b0b33da58665-new_light_btn_scenes_huacheyouxing.png", "deals-img/03a6e6333b803e9fcc59b75867955f4c-new_light_btn_scenes_huacheyouxing_dark.png"],
+  "mother's hug": ["deals-img/53747fdf5283dd01c3cd2141d7fae7ec-light_btn_scenes_mmdhb.png", "deals-img/e1132134b8fe6e3493c4f6e8f3eba447-light_btn_scenes_mmdhb_dark.png"],
+  "white light": ["deals-img/7f428d3d02933096f7265fdef43910d5-new_light_btn_scenes_baiguang.png", "deals-img/7a4d9dc5109585d677b1cb08f2de622f-new_light_btn_scenes_baiguang_dark.png"],
+  "light off": ["deals-img/59c468eb300377bbffb6044767935538-new_light_btn_scenes_ximie.png", "deals-img/9ba4489c6cb285ed53c1b60b51620db1-new_light_btn_scenes_ximie_dark.png"],
+  "bright": ["deals-img/269037d3f3a3d865b40d8e8c91312db9-new_light_btn_scenes_mingliang.png", "deals-img/edd20b63f31dee14e1c891f75ee8b304-new_light_btn_scenes_mingliang_dark.png"],
+  "morning": ["img/5c77d823d59cab03932230743d08e65e-new_light_btn_scenes_early_morning%403x.png", "img/8a8e4df26f81adb228b3ef70ad52da4e-new_light_btn_scenes_early_morning_dark%403x.png"],
+  "afternoon": ["img/2db69110a985de0dc3264c7d72d2d7ae-new_light_btn_scenes_afternoon%403x.png", "img/46101f5188869a2f376661e3bd1c1ca1-new_light_btn_scenes_afternoon_dark%403x.png"],
+  "twilight": ["deals-img/671d9045f3240f16c8ef8a5ed910bc5f-new_light_btn_scenes_huanghun.png", "deals-img/cb37eebec6418134fdca092f4dd76e4a-new_light_btn_scenes_huanghun_dark.png"],
+  "night": ["img/623fa3b2349dab34f8e37e927b85b91b-new_light_btn_scenes_night%403x.png", "img/63747196e529ec08581a68088fb375be-new_light_btn_scenes_night_dark%403x.png"],
+  "leisure": ["img/df5a38ceddc9d13d44ee79636a20378c-new_light_btn_scenes_rest%403x.png", "img/421b1832b0a9e4d21845321b62c802d9-new_light_btn_scenes_rest_dark%403x.png"],
+  "refreshing": ["deals-img/8cf7589b5002be26886c9bc0cc75eb28-new_light_btn_scenes_qingxin.png", "deals-img/723b95ec815895747be59842908a8c90-new_light_btn_scenes_qingxin_dark.png"],
+  "candy": ["deals-img/61dec0eeb4d9c066764ba8a8f57a44e5-new_light_btn_scenes_tangguo.png", "deals-img/caaaa6f265b09996d8b6e6fea9907114-new_light_btn_scenes_tangguo_dark.png"],
+  "spin": ["deals-img/56c11090b772a8a991f0bd5225eb44e8-new_light_btn_scenes_xuanzhuan.png", "deals-img/6b0fdf4281c34856b9266922b3802a28-new_light_btn_scenes_xuanzhuan_dark.png"],
+  "dancing": ["img/a7239b01bb1a5de6c98189304b7d0eb7-new_light_btn_scenes_dance_wave%403x.png", "img/59d79dfe5229b8147cd446d1566b9302-new_light_btn_scenes_dance_wave_dark%403x.png"],
+  "sports": ["img/83afc240e923bb4d8d0d89716ccc3319-new_light_btn_scenes_sport%403x.png", "img/75dbe13c29545a80ca26e908833a8994-new_light_btn_scenes_sport_dark%403x.png"],
+  "swing": ["img/1c758817ec1c1574b9b705b48d1a19f1-new_light_btn_scenes_swing%403x.png", "img/c990a64d21bdec0743fc7a03958bed48-new_light_btn_scenes_swing_dark%403x.png"],
+  "colorful": ["deals-img/d10242ab03025adbb82b3da97ae21b22-new_light_btn_music_colorful.png", "deals-img/2be7e3ad13f1b1fd3eb181d7d5f1a7e2-new_light_btn_music_colorful_dark.png"],
+  "flow": ["scence-img/4d1f1cf8e2f20203d68df90f22633f20-new_light_btn_scenes_liudong%403x.png", "scence-img/0c2e3e88ccc15c51ac7585df55371be7-new_light_btn_scenes_liudong_dark%403x.png"],
+  "fluctuate": ["deals-img/881814acfe6c7768d2f6c0f9c330fd82-new_light_btn_scenes_bianhuan.png", "deals-img/47091c565735a12c11d98a8c314bf539-new_light_btn_scenes_bianhuan_dark.png"],
+  "stacking": ["img/b189a3914092401402ab5c64a1a22ef2-new_light_btn_scenes_accumulation%403x.png", "img/a223d457804c58ad35c0845f5245722e-new_light_btn_scenes_accumulation_dark%403x.png"],
+  "deep sea b": ["deals-img/0a3600c4331a941785e8e4b9c7f28981-new_light_btn_scenes_deep_ocean%403x.png", "deals-img/77ec9fdce5498d175c8c06b88fe18dae-new_light_btn_scenes_deep_ocean_dark%403x.png"],
+  "undersea king": ["deals-img/2e9c0078ed0d0a4f452e0b39c2c1abbb-new_light_btn_scenes_yingxiong.png", "deals-img/9f0b0641b680eaf194308c8f70c78604-new_light_btn_scenes_yingxiong_dark.png"],
+  "gradient": ["img/2c87f9d42778ac14786e0e9573818ab6-new_light_btn_scenes_fade%403x.png", "img/c1a390d8cea8f1554c3293fe7f519034-new_light_btn_scenes_fade_dark%403x.png"],
+  "romantic": ["img/8a41fe41b7b7b1e73f6e4097834ecb75-new_light_btn_scenes_romantic%403x.png", "img/c1a56c643f682212b5311f53c5d45628-new_light_btn_scenes_romantic_dark%403x.png"],
+  "quiet": ["img/9e6f0220dd75c1ea863a0ef9b613b97c-new_light_btn_scenes_quiet%403x.png", "img/5f20331777a395d06e62be31d2d29449-new_light_btn_scenes_quiet_dark%403x.png"],
+  "happy": ["img/a7aabaa18ba756c375d05173235e0daf-new_light_btn_scenes_happy%403x.png", "img/9388e360ba823c5ee9ef805ba9780970-new_light_btn_scenes_happy_dark%403x.png"],
+  "profound": ["img/788ded9e4e379df9a8c10bc658638f1d-new_light_btn_scenes_deep%403x.png", "img/871dfe9af73c0b58ce4a8b297507ed9c-new_light_btn_scenes_deep_dark%403x.png"],
+  "enthusiastic": ["img/85fe8cf6553682bf76abc6493cae4948-new_light_btn_scenes_passionate%403x.png", "img/1d9645205249a2a0a73a6bfabe6ddf62-new_light_btn_scenes_passionate_dark%403x.png"],
+  "mysterious": ["img/71e677a1277e9a9d11c0fa81035b71d0-new_light_btn_scenes_mysterious%403x.png", "img/abe833fdcd34644837fd900e01c9c213-new_light_btn_scenes_mysterious_dark%403x.png"],
+  "soothing": ["deals-img/4e483ca6cf835a68a8bc677b22167df9-new_light_btn_scenes_shuhuan.png", "deals-img/acb1ea1dd99c8fce2749179683c6b583-new_light_btn_scenes_shuhuan_dark.png"],
+  "dreamlike": ["deals-img/f9362b574e10a8d557469f680771d597-new_light_btn_scenes_fantasy.png", "deals-img/71dc811a5b255b1ca1b79e672f2cf06e-new_light_btn_scenes_fantasy_dark.png"],
+  "warm": ["img/b1a0b7ac1f7beaec1895df316ebf9383-new_light_btn_scenes_warm_hot%403x.png", "img/d40cf8be5dc7c1e20edac7591ed2e2a0-new_light_btn_scenes_warm_hot_dark%403x.png"],
+  "leisurely": ["deals-img/77d80939c70ce0d1c295e34b5995b048-new_light_btn_scenes_youxian.png", "deals-img/5bfe0cd636e223e4f3174d5d8b560f87-new_light_btn_scenes_youxian_dark.png"],
+  "dreamland": ["img/7dcc672121ffae7f7eafa7a1bf7ae4ba-new_light_btn_scenes_dreamland%403x.png", "img/f05f2b087f106925854cac08313c4fe0-new_light_btn_scenes_dreamland_dark%403x.png"],
+  "active": ["img/c39e9cc23b7ee1f75550420ca8f6b4dd-new_light_btn_scenes_active%403x.png", "img/19aea72eb4688444e5299cdc5c59887b-new_light_btn_scenes_active_dark%403x.png"],
+  "venus": ["deals-img/d7be158a6ef7f01f4e942812c0a74943-new_light_btn_scenes_jinxing.png", "deals-img/327ac0d06b94ca689a169e9b4d08679e-new_light_btn_scenes_jinxing_dark.png"],
+  "jupiter": ["deals-img/38b7a571a9846637a826f63baa58fb51-new_light_btn_scenes_muxing.png", "deals-img/9ac249f568af5d1d3af260ae40167a82-new_light_btn_scenes_muxing_dark.png"],
+  "mars": ["deals-img/2167d042247c2270217f7c60731eb495-new_light_btn_scenes_huoxing.png", "deals-img/433a33b05031d51cac9d44abd6df5ddc-new_light_btn_scenes_huoxing_dark.png"],
+  "saturn": ["deals-img/0499ac1568020ee75c625430827756d7-new_light_btn_scenes_tuxing.png", "deals-img/6be9ea115cb0cd38e2b3cce0832265e3-new_light_btn_scenes_tuxing_dark.png"],
+  "mercury": ["deals-img/243b71bfb0f487528fca4fb12c9ec807-new_light_btn_scenes_shuixing.png", "deals-img/5e19054192ebd2be750a9fc581789642-new_light_btn_scenes_shuixing_dark.png"],
+  "earth": ["deals-img/b86cb09e62509407ad8c734b4d01c321-new_light_btn_scenes_diqiu.png", "deals-img/23c704ac48bdcc784ac9e5a9409356c7-new_light_btn_scenes_diqiu_dark.png"],
+  "uranus": ["deals-img/c779bdd8503bc89c90aaaf3cb7064060-new_light_btn_scenes_tianwangxing.png", "deals-img/256a9ebf935ed0df944b3892d0e515fb-new_light_btn_scenes_tianwangxing_dark.png"],
+  "neptune": ["deals-img/7a3bb7aaae64a77811c96a911fff2cb9-new_light_btn_scenes_haiwangxing.png", "deals-img/49e6f519ee77829a0c4127637752ef9a-new_light_btn_scenes_haiwangxing_dark.png"],
+  "milky way": ["deals-img/dd4cbd12afd3640a8a45a7f455ed4160-new_light_btn_scenes_yinhe.png", "deals-img/0f36d5f2eebc8c97f3dde5e8f84cdd22-new_light_btn_scenes_yinhe_dark.png"],
+  "wooded path": ["deals-img/4b2c75bef8b74c13c7885f86974190eb-new_light_btn_scenes_linyinxiaodao.png", "deals-img/4d4350ec1a0e6b933a3439db8946def8-new_light_btn_scenes_linyinxiaodao_dark.png"],
+  "haystack": ["deals-img/9a743d43497f3880951692e73ba8a992-new_light_btn_scenes_gancaodui.png", "deals-img/e4f7f9629e1da6c6386b0539d2e89078-new_light_btn_scenes_gancaodui_dark.png"],
+  "riverside": ["deals-img/546d190700889e6e5db7fada9f64bda6-new_light_btn_scenes_jiangbian.png", "deals-img/47d8a195b0e5062d368ace9114f5fd95-new_light_btn_scenes_jiangbian_dark.png"],
+  "grove": ["deals-img/6ab281a642276c0d0f4f30ff1c26114d-new_light_btn_scenes_shulin%403x.png", "deals-img/801d04b2f9d30428e39b2da1b8bcd470-new_light_btn_scenes_shulin_dark%403x.png"],
+  "starry night": ["deals-img/059844aed4d0684aa3bb883d869ede16-new_light_btn_scenes_xingyueye.png", "deals-img/a96dc42d5915054af7217c2f9a4266f7-new_light_btn_scenes_xingyueye_dark.png"],
+  "sunflower": ["deals-img/051b4f0217187f33e7d74a2e9cf6d769-new_light_btn_scenes_xiangrikui.png", "deals-img/dc506213412a3e8f0deeea897811126b-new_light_btn_scenes_xiangrikui_dark.png"],
+  "green wheat field": ["deals-img/9e07bbf1c57b77edcd0ae08d3da10e65-new_light_btn_scenes_lvsemaitian.png", "deals-img/28bb0c3cb68fdc4aa2b5b75790fbcf7e-new_light_btn_scenes_lvsemaitian_dark.png"],
+  "mountains": ["deals-img/0406eba6a95d368b2adef5e91a5a4495-new_light_btn_scenes_shanmai.png", "deals-img/de0d66cdd351fb31475df0e92a23369b-new_light_btn_scenes_shanmai_dark.png"],
+  "golden shore": ["deals-img/5cc51a3ab430c0cb6c99e9f4f0561dfe-new_light_btn_scenes_jinsehaian.png", "deals-img/acf6fa2a038a680d3794a8cf09dd2718-new_light_btn_scenes_jinsehaian_dark.png"],
+  "field": ["deals-img/e98a9f73b073ae79c3cdea4e16022f49-new_light_btn_scenes_tianye.png", "deals-img/3537a3da540d4d806083213866050e35-new_light_btn_scenes_tianye_dark.png"],
+  "dusk": ["img/10f5e5e34b98284166da94dcffc97a50-new_light_btn_scenes_sundown%403x.png", "img/76040c8c29e6305f2c5d90f4d57eb3ab-new_light_btn_scenes_sundown_dark%403x.png"],
+  "glassy sea": ["deals-img/940c3c950807005f0dc0ccb8bff15195-new_light_btn_scenes_bolihai.png", "deals-img/0d2f14db1db6e31662dbfd5ed96a43d6-new_light_btn_scenes_bolihai_dark.png"],
+  "care": ["img/cab5932590a0c076f665fb17a688dd2e-new_light_btn_scenes_care%403x.png", "img/06f9c7ef861609b15fbbbb1056791295-new_light_btn_scenes_care_dark%403x.png"],
+  "peach": ["deals-img/731b92fb73eab59907302cc3acde587a-%E8%9C%9C%E6%A1%83.png", "deals-img/82fc4016476bbb64b56d05f0e9f50df5-%E8%9C%9C%E6%A1%83_dark.png"],
+  "meditation": ["deals-img/b70c4724777ba8ef4eae4a52f61796d2-h7133_light_btn_scenes_fangkong.png", "deals-img/8d27e7664a43b617e4900ed34afb8817-h7133_light_btn_scenes_fangkong_dark.png"],
+  "mild": ["deals-img/5a3ee365d82b30fde7e4751fb25fe367-new_light_btn_scenes_rouhe.png", "deals-img/72753b748e26e2f01778e3d23cfb526b-new_light_btn_scenes_rouhe_dark.png"],
+  "herbal": ["deals-img/8ad5e481f1570daf2a7b6515f42179f4-new_light_btn_scenes_jinsehaian%E5%A4%87%E4%BB%BD_2.png", "deals-img/e91155eb1f990a9511c1fd9bb6936d9c-new_light_btn_scenes_jinsehaian_dark%E5%A4%87%E4%BB%BD_2.png"],
+  "berry": ["deals-img/2aa1d3dab0227a40e638709434097580-new_light_btn_scenes_jiangguo.png", "deals-img/621ce7afbfbb6db5f32979af12269a34-new_light_btn_scenes_jiangguo_dark.png"],
+  "sunny": ["deals-img/2a835de4a91fa4b8d13d3aafec4dee56-new_light_btn_scenes_qingtian.png", "deals-img/12ecd7c525e60fff6372f3577f8649e6-new_light_btn_scenes_qingtian_dark.png"],
+  "beach": ["deals-img/9894a130a51c9bb5aa8d03418c7f9be8-new_light_btn_scenes_haitan%403x.png", "deals-img/b7a8842d66d9c0c2cca6f0d6620f4e01-new_light_btn_scenes_haitan_dark%403x.png"],
+  "unspoken love": ["deals-img/9250132e1470e96311cf75d479429b10-new_light_btn_scenes_aimei.png", "deals-img/4f3898cc160607a2bd4ff46a48dfc933-new_light_btn_scenes_aimei_dark.png"],
+  "mdl": ["deals-img/cdc11ec02bd514ba8b7b0e083243de9a-new_h706c_light_btn_scenes_MDL.png", "deals-img/032ae03777f523253c18ec82a42770d2-new_h706c_light_btn_scenes_MDL_dark.png"],
+  "flash": ["deals-img/d30e674a0c1ec889c105f8b1906a8c77-new_h70b6_light_btn_scenes_flash.png", "deals-img/98ef44c4dce0373ac02837ba4eed1da9-new_h70b6_light_btn_scenes_flash_dark.png"],
+  "gary": ["deals-img/2c88d9403a5aeafe09bf0825cad8f8e1-new_h70b6_light_btn_scenes_gary.png", "deals-img/c4605c5b3e0583d63604f59bdffaf7ce-new_h70b6_light_btn_scenes_gary_dark.png"],
+  "judy": ["deals-img/7e665473e3901255582bd9ae51e36d16-new_h70b6_light_btn_scenes_judy.png", "deals-img/beaf8becd7c07771f0b644ae7308adee-new_h70b6_light_btn_scenes_judy_dark.png"],
+  "nick": ["deals-img/174dbaa08cbcc991cff15c67a47edfea-new_h70b6_light_btn_scenes_nick.png", "deals-img/38066fceb40541630bb6aa841fc7faa4-new_h70b6_light_btn_scenes_nick_dark.png"],
+  "zdp duo": ["deals-img/bfb5164a3167d763e7b9d43ec78e7565-new_h70b6_light_btn_scenes_ZDP_Duo.png", "deals-img/de8bd0422299937938672716c954acaf-new_h70b6_light_btn_scenes_ZDP_Duo_dark.png"],
+  "zdp trio": ["deals-img/477431d2be65a98c8f295641f2447307-new_h70b6_light_btn_scenes_ZDP_Trio.png", "deals-img/974a89d0e711dedf157aa42cfdb9a07d-new_h70b6_light_btn_scenes_ZDP_Trio_dark.png"],
+  "a&m": ["deals-img/fd9d830dcf362b1b8f288fc7376982de-new_light_btn_scenes_am_dark.png", "deals-img/fd9d830dcf362b1b8f288fc7376982de-new_light_btn_scenes_am_press.png"],
+};
 
 /* ================================================================== Styles (everything scales with --u = px per design unit) */
 const STYLES = `
@@ -1651,7 +1796,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide.hid { transform: scale(.9); }
 .scim { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
 .scim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+/* (Govee's pictures have a little empty space below the round icon) */
+.scim img { transform: translateY(4%) scale(1.08); }
+.lamp.wide > .wic:has(.scim img) { width: calc(var(--ls) * .76); height: calc(var(--ls) * .76); }
 .scim img ~ * { visibility: hidden; }
+.mi .mic:has(.scim img) { background: none; box-shadow: none; }
 .lamp:hover, .dev:hover { transform: scale(1.08); }
 .lamp.pressed, .dev.pressed { transform: scale(.9); transition-duration: .12s; }
 .lamp .rip, .dev .rip { inset: 0; border: 1.5px solid rgba(var(--c), .9); box-shadow: 0 0 calc(var(--ls) * .25) rgba(var(--c), .5), inset 0 0 calc(var(--ls) * .2) rgba(var(--c), .35); opacity: 0; }
@@ -2439,6 +2588,8 @@ class GlassFloorplanCard extends HTMLElement {
     const th = this._config?.theme || 'dark';
     const dm = this._hass?.themes?.darkMode;
     const light = th === 'light' || (th === 'auto' && (dm != null ? !dm : !matchMedia('(prefers-color-scheme: dark)').matches));
+    // (pictures of light scenes differ between the themes: draw everything again)
+    if (this._root.classList.contains('lt') !== light) this._last = {};
     this._root.classList.toggle('lt', light);
   }
 
@@ -7966,8 +8117,9 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   /* the scene's own picture, or a symbol that fits its name */
   _sceneIconHtml(opt) {
-    const own = this._iconHtml(sceneIcon(opt)), url = SCENE_IMAGES[sceneKey(opt)];
-    return url && sceneParts(opt).group !== 'DIY' ? `<span class="scim"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${own}</span>` : own;
+    const own = this._iconHtml(sceneIcon(opt)), k = sceneKey(opt), p = Object.hasOwn(SCENE_IMAGES, k) && sceneParts(opt).group !== 'DIY' ? SCENE_IMAGES[k] : null;
+    const url = p && SCENE_IMG_BASE + p[this._root.classList.contains('lt') ? 0 : 1];
+    return url ? `<span class="scim"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${own}</span>` : own;
   },
   /* a picture that does not load gives way to the symbol */
   _sceneImages(root) { root.querySelectorAll('.scim img').forEach((i) => i.addEventListener('error', () => i.remove(), { once: true })); },
@@ -7977,7 +8129,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     const sm = el.querySelector('.wtx small');
     if (sm.textContent !== txt) sm.textContent = txt;
     el.setAttribute('aria-label', `${this._name(e)}: ${txt}`);
-    const want = cur || '';
+    // (light and dark theme have their own pictures)
+    const want = cur ? `${this._root.classList.contains('lt') ? 'l' : 'd'} ${cur}` : '';
     if (ic.dataset.s !== want) { ic.dataset.s = want; ic.innerHTML = cur ? this._sceneIconHtml(cur) : this._iconHtml(e.icon || 'strip'); this._sceneImages(ic); }
   },
 

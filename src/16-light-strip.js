@@ -23,8 +23,9 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   /* the scene's own picture, or a symbol that fits its name */
   _sceneIconHtml(opt) {
-    const own = this._iconHtml(sceneIcon(opt)), url = SCENE_IMAGES[sceneKey(opt)];
-    return url && sceneParts(opt).group !== 'DIY' ? `<span class="scim"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${own}</span>` : own;
+    const own = this._iconHtml(sceneIcon(opt)), k = sceneKey(opt), p = Object.hasOwn(SCENE_IMAGES, k) && sceneParts(opt).group !== 'DIY' ? SCENE_IMAGES[k] : null;
+    const url = p && SCENE_IMG_BASE + p[this._root.classList.contains('lt') ? 0 : 1];
+    return url ? `<span class="scim"><img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">${own}</span>` : own;
   },
   /* a picture that does not load gives way to the symbol */
   _sceneImages(root) { root.querySelectorAll('.scim img').forEach((i) => i.addEventListener('error', () => i.remove(), { once: true })); },
@@ -34,7 +35,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     const sm = el.querySelector('.wtx small');
     if (sm.textContent !== txt) sm.textContent = txt;
     el.setAttribute('aria-label', `${this._name(e)}: ${txt}`);
-    const want = cur || '';
+    // (light and dark theme have their own pictures)
+    const want = cur ? `${this._root.classList.contains('lt') ? 'l' : 'd'} ${cur}` : '';
     if (ic.dataset.s !== want) { ic.dataset.s = want; ic.innerHTML = cur ? this._sceneIconHtml(cur) : this._iconHtml(e.icon || 'strip'); this._sceneImages(ic); }
   },
 

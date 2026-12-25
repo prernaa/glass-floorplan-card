@@ -234,7 +234,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide.hid { transform: scale(.9); }
 .scim { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
 .scim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+/* (Govee's pictures have a little empty space below the round icon) */
+.scim img { transform: translateY(4%) scale(1.08); }
+.lamp.wide > .wic:has(.scim img) { width: calc(var(--ls) * .76); height: calc(var(--ls) * .76); }
 .scim img ~ * { visibility: hidden; }
+.mi .mic:has(.scim img) { background: none; box-shadow: none; }
 .lamp:hover, .dev:hover { transform: scale(1.08); }
 .lamp.pressed, .dev.pressed { transform: scale(.9); transition-duration: .12s; }
 .lamp .rip, .dev .rip { inset: 0; border: 1.5px solid rgba(var(--c), .9); box-shadow: 0 0 calc(var(--ls) * .25) rgba(var(--c), .5), inset 0 0 calc(var(--ls) * .2) rgba(var(--c), .35); opacity: 0; }

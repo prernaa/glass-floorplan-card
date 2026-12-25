@@ -147,6 +147,8 @@ class GlassFloorplanCard extends HTMLElement {
     const th = this._config?.theme || 'dark';
     const dm = this._hass?.themes?.darkMode;
     const light = th === 'light' || (th === 'auto' && (dm != null ? !dm : !matchMedia('(prefers-color-scheme: dark)').matches));
+    // (pictures of light scenes differ between the themes: draw everything again)
+    if (this._root.classList.contains('lt') !== light) this._last = {};
     this._root.classList.toggle('lt', light);
   }
 

@@ -25,7 +25,7 @@ const SCENE_ICONS = [
   [/halloween/, 'mdi:halloween'], [/easter/, 'mdi:egg-easter'], [/patrick|leprechaun/, 'mdi:clover'], [/valentine|romantic|love|care|hug/, 'mdi:heart'],
   [/thanksgiving/, 'mdi:turkey'], [/mother|father|children|baby/, 'mdi:human-male-female-child'], [/diwali|candle/, 'candle'], [/sunrise|morning/, 'sunrise'], [/sunset|dusk|twilight|afternoon/, 'sunset'],
   [/snow|winter|sled/, 'snowflake'], [/fire|flame/, 'flame'], [/rain\b|downpour/, 'rain'], [/rainbow|colorful|gradient/, 'mdi:looks'], [/moon|night/, 'moon'], [/star|galaxy|universe|nebula|milky|aurora/, 'mdi:star-four-points'],
-  [/mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/, 'mdi:planet'], [/sea|wave|beach|shore|river|flow|sail/, 'mdi:waves'], [/flower|blossom|sunflower|spring/, 'mdi:flower'],
+  [/mercury|venus|earth|mars|jupiter|saturn|uranus|neptune/, 'mdi:earth'], [/sea|wave|beach|shore|river|flow|sail/, 'mdi:waves'], [/flower|blossom|sunflower|spring/, 'mdi:flower'],
   [/forest|grove|wood|grass|field|leaves|fall|herbal|haystack/, 'leaf'], [/mountain|desert|cave/, 'mdi:image-filter-hdr'], [/party|danc|carnival|festival|parade|music/, 'mdi:party-popper'],
   [/game|sport|a&m/, 'mdi:trophy'], [/sun|summer|bright|warm|white/, 'sun'], [/off/, 'power'],
 ];
