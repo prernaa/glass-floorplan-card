@@ -156,6 +156,7 @@ class GlassFloorplanCard extends HTMLElement {
     const h = this._hass, c = this._config.language;
     const l = c && c !== 'auto' ? c : h?.locale?.language || h?.language || 'en';
     LANG = String(l).toLowerCase().startsWith('de') ? 'de' : 'en';
+    TEMP_F = h?.config?.unit_system?.temperature === '°F';
     LOCALE = h?.locale?.language || h?.language || (LANG === 'de' ? 'de-DE' : 'en');
   }
 
@@ -311,7 +312,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}${STYLES_W}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''} ri-${roomIconStyle(M.cfg)}" style="${springVars()}${roomIconVars(M.cfg)}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -329,6 +330,7 @@ class GlassFloorplanCard extends HTMLElement {
     ${this._m && M.rooms.length && !Wd.card && M.cfg.layer_card !== false ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
+  ${M.wxPanel && !this._ev?.bare ? this._wxPanelHtml() : ''}
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
@@ -344,6 +346,8 @@ class GlassFloorplanCard extends HTMLElement {
     this._applyTheme();
     this._stage = $('.stage');
     this._gcard = $('.gcard');
+    this._wxEl = $('.wxpan');
+    this._wxH = null;
     this._sideEl = $('.side, .mside');
     this._dview = $('.dview');
     this._tview = $('.tview');
@@ -363,6 +367,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     this.shadowRoot.querySelectorAll('.fls button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.floor)));
     this._buildSide();
+    this._wireWxPanel();
     this._wire();
     if (this._m) this._mobileInit();
     this._ro = new ResizeObserver(() => this._layout());
@@ -405,11 +410,11 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
-      const sens = d === 'sensor';
-      return `${open(`dev val${sens ? ' sens' : ' clim'}`, 'climate')}<i class="halo"></i><i class="disc"></i><span class="vt"></span>${sens ? '' : `<i class="act">${icon('flame')}</i>`}</${tag}>`;
+      const sens = d === 'sensor', two = sens && (e.hum || AIR_CLASSES[st?.attributes?.device_class]);
+      return `${open(`dev val${sens ? ` sens${two ? ' duo' : ''}` : ' clim'}`, 'climate')}<i class="halo"></i><i class="disc"></i>${sens ? '' : CLIM_DIAL}<span class="vt"></span>${sens ? '' : `<i class="act">${icon('flame')}</i>`}</${tag}>`;
     }
     const ring = e.kind === 'cover' ? RING : '';
-    return `${open(`dev ${e.kind === 'media' ? 'tv' : e.kind === 'cover' ? 'cov' : 'oth'}`, e.kind)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${ring}${this._iconHtml(e.icon || this._autoIcon(e.entity, st))}</${tag}>`;
+    return `${open(`dev ${e.kind === 'media' ? 'tv' : e.kind === 'cover' ? 'cov' : e.kind === 'leak' ? 'oth leak' : 'oth'}`, e.kind)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${ring}${this._iconHtml(e.icon || this._autoIcon(e.entity, st))}</${tag}>`;
   }
 
   /* Glass icon by name, or a Home Assistant icon (mdi:…) */
@@ -442,6 +447,10 @@ class GlassFloorplanCard extends HTMLElement {
     // a doorbell (event of a ring)
     if (d === 'event') return dc === 'doorbell' || [].concat(a.event_types || []).some((x) => /ring|ding|bell|klingel/i.test(x)) ? 'bell' : 'dot';
     if (d === 'alarm_control_panel') return 'shield';
+    if (APPLIANCE_ICONS.length && ['sensor', 'binary_sensor', 'switch'].includes(d) && !['door', 'moisture', 'temperature', 'humidity'].includes(dc)) {
+      const hit = APPLIANCE_ICONS.find(([re]) => re.test(eid));
+      if (hit) return hit[1];
+    }
     if (d === 'binary_sensor') {
       if (['door', 'garage_door'].includes(dc)) return isOn(st) ? 'doorOpen' : 'door';
       if (['window', 'opening'].includes(dc)) return isOn(st) ? 'windowOpen' : 'window';
@@ -461,7 +470,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.hum) ids.add(e.hum); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -493,12 +502,15 @@ class GlassFloorplanCard extends HTMLElement {
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
+    // the weather panel: beside the plan or below it, wherever the plan stays larger
+    const wx = this._wxFit({ W: W - 2 * padX, extra: sideW + sgap, H: screen ? avail - fh - 2 * padY : 0, S, pu });
+    if (wx) pu = wx.pu;
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(sh + 2 * padY + fh);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
+    const H = avail || Math.round(Math.max(sh + (wx?.addH || 0), wx?.minH || 0) + 2 * padY + fh);
+    let sx = Math.round((W - sw - sideW - sgap - (wx?.addW || 0)) / 2), sy = Math.round(fh + (H - fh - sh - (wx?.addH || 0)) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -511,6 +523,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
+    if (wx) this._wxPlace(wx, wx.col ? { left: sx + sw + sgap + sideW + wx.gap, top: sy + (B[1] - S.y) * pu + 6.5 * u } : { left: sx + sw / 2 - wx.w / 2, top: sy + sh + wx.gap });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -579,7 +592,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room], cl = el.classList;
       // full size in cm (as in the styles: 52, 50 or 44 × --u)
-      const cm = (cl.contains('lamp') ? 52 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
+      const cm = (cl.contains('lamp') ? 52 : cl.contains('clim') ? 62 : cl.contains('leak') ? 34 : cl.contains('duo') ? 48 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
       items.push({ el, e, cm, part: rm && (rm.parts.find((q) => inRect(q, e.at)) || rm.r), room: rm && [(rm.r[0] - S.x) * pu + g / 2, (rm.r[1] - S.y) * pu + g / 2, (rm.r[2] - S.x) * pu - g / 2, (rm.r[3] - S.y) * pu - g / 2] });
     }
     let k = 1;
@@ -891,7 +904,8 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'media') return this._mediaLabel(st);
     if (e.kind === 'cover') return this._coverText(st);
     if (d === 'climate') return this._climText(st);
-    return this._stateText(e.entity, st);
+    const hum = e.hum && this._hass.states[e.hum];
+    return [this._stateText(e.entity, st), hum && !unavailable(hum) ? `${Math.round(num(hum))} %` : ''].filter(Boolean).join(' · ');
   }
   _stateText(eid, st) {
     const d = domainOf(eid), a = st?.attributes || {};
@@ -900,7 +914,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (d === 'sensor' && openingSensor(eid, st)) { const o = openState(eid, st); return o === 'tilt' ? t('tilted') : t(o === 'open' ? 'bs_window_on' : 'bs_window_off'); }
     if (d === 'sensor' || (d === 'input_number' || d === 'number')) {
       const v = num(st);
-      if (v == null) return String(st.state);
+      if (v == null || isTime(st.state)) return this._hass.formatEntityState ? this._hass.formatEntityState(st) : String(st.state).replace(/_/g, ' ');
       const dig = Math.abs(v) < 10 && v % 1 ? 1 : a.device_class === 'temperature' ? 1 : 0;
       return `${fmt(v, dig)}${a.unit_of_measurement ? (a.unit_of_measurement === '°C' || a.unit_of_measurement === '°F' ? '°' : ` ${a.unit_of_measurement}`) : ''}`;
     }
@@ -1114,6 +1128,8 @@ class GlassFloorplanCard extends HTMLElement {
     const st = this._st(e.entity), d = domainOf(e.entity), a = st?.attributes || {};
     let on = false, c = [255, 214, 150];
     if (TOGGLE_DOMAINS.includes(d)) { on = isOn(st); c = d === 'fan' ? [120, 220, 255] : d === 'humidifier' ? [110, 200, 255] : [255, 214, 120]; }
+    else if (d === 'sensor') { on = applianceRuns(st); c = [120, 200, 255]; }
+    else if (e.kind === 'leak') { on = isOn(st); c = [255, 92, 70]; }
     else if (d === 'binary_sensor') { on = isOn(st); c = ['motion', 'occupancy', 'presence'].includes(a.device_class) ? [120, 200, 255] : [255, 170, 70]; }
     else if (d === 'lock') { on = ['unlocked', 'open', 'opening', 'jammed'].includes(st?.state); c = st?.state === 'jammed' ? [255, 90, 70] : [255, 170, 70]; }
     else if (d === 'alarm_control_panel') { on = String(st?.state).startsWith('armed') || st?.state === 'triggered'; c = st?.state === 'triggered' ? [255, 80, 60] : [48, 209, 88]; }
@@ -1125,12 +1141,12 @@ class GlassFloorplanCard extends HTMLElement {
     el.style.setProperty('--cl', lighten(c, 0.5).join(','));
     if (!e.icon) {
       const ic = this._autoIcon(e.entity, st);
-      if (el.dataset.ic !== ic) { el.dataset.ic = ic; el.querySelector('.ic')?.remove(); el.insertAdjacentHTML('beforeend', icon(ic)); }
+      if (el.dataset.ic !== ic) { el.dataset.ic = ic; el.querySelector(':scope > .ic, :scope > ha-icon')?.remove(); el.insertAdjacentHTML('beforeend', this._iconHtml(ic)); }
     }
   }
 
   _updRooms() {
-    const L = this._layer();
+    const L = this._layer(), h = this._hass;
     for (const [k, el] of Object.entries(this._roomEls)) {
       const ls = this._M.ents.filter((e) => e.kind === 'light' && e.room === k && e.at);
       const onL = ls.filter((l) => isOn(this._st(l.entity)));
@@ -1144,7 +1160,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (tc.t != null) el.style.setProperty('--tc', tempRgb(tc.t).join(','));
       let s = '';
       if (L.type === 'vacuum') s = this._roomCleanLabel(k);
-      else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
+      else if (L.type === 'climate') s = [this._roomEnts(k, L, 'leak').some((e) => isOn(h.states[e.entity])) ? t('bs_moisture_on') : '', tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
@@ -1421,7 +1437,13 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return { t: avg(ts), h: avg(hs), n: ts.length };
   }
-  _roomClimate(k) { return this._climateOf(this._M.ents.filter((e) => e.room === k && e.kind === 'climate').map((e) => e.entity)); }
+  /* a room's own sensors come first: a thermostat may report the average of several rooms */
+  _roomClimate(k) {
+    const cl = this._M.ents.filter((e) => e.room === k && e.kind === 'climate'), sens = this._climateOf(climIds(cl.filter((e) => domainOf(e.entity) === 'sensor')));
+    if (sens.t != null && sens.h != null) return sens;
+    const all = this._climateOf(climIds(cl));
+    return { t: sens.t ?? all.t, h: sens.h ?? all.h, n: sens.n || all.n };
+  }
 
   _updSide() {
     const h = this._hass, S = this.shadowRoot, M = this._M;
@@ -1443,6 +1465,7 @@ class GlassFloorplanCard extends HTMLElement {
       inn.querySelector('.s').textContent = c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings');
     }
     this._sideUpd?.forEach((f) => f());
+    this._updWxPanel();
     if (this._popKind === 'weather') this._upd.forEach((f) => f());
   }
 

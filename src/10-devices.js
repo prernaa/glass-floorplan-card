@@ -1,4 +1,8 @@
 /* ================================================================== Any other entity: switches, sensors, locks, buttons … + own layers */
+/* a washer, dryer, dishwasher … tells what it does in a sensor: running unless it is off, waiting or done */
+const APPLIANCE_IDLE = ['off', 'power_off', 'poweroff', 'idle', 'initial', 'standby', 'sleep', 'ready', 'inactive', 'end', 'ended', 'finished', 'complete', 'completed', 'done', 'none', 'docked'];
+const applianceRuns = (st) => !unavailable(st) && num(st) == null && !isTime(st.state) && !APPLIANCE_IDLE.includes(String(st.state).toLowerCase());
+const APPLIANCE_ICONS = [[/dehumid/i, 'humid'], [/dryer|trockner/i, 'mdi:tumble-dryer'], [/dish|spül/i, 'mdi:dishwasher'], [/fridge|refrigerat|freezer|kühl/i, 'fridge'], [/washer|washing|wasch/i, 'washer'], [/coffee|kaffee/i, 'coffee'], [/bidet|toilet/i, 'toilet'], [/exhaust_fan|(^|[._])fan([._]|$)/i, 'fan']];
 Object.assign(GlassFloorplanCard.prototype, {
 
   /* switchable devices as tiles, everything else as rows */
@@ -118,6 +122,8 @@ Object.assign(GlassFloorplanCard.prototype, {
   _roomCustomLabel(k, L) {
     const ents = this._roomEnts(k, L);
     if (!ents.length) return '';
+    // electronics: how many are at work (the buttons glow), nothing where all are quiet
+    if (L.type === 'appliances') { const n = ents.filter((e) => this._works(e)).length; return n ? t('nOn', n) : ''; }
     const onN = ents.filter((e) => (e.kind === 'light' || TOGGLE_DOMAINS.includes(domainOf(e.entity))) && isOn(this._st(e.entity))).length;
     const alerts = ents.filter((e) => this._isAlert(e.entity));
     if (alerts.length === 1) return this._stateText(alerts[0].entity, this._hass.states[alerts[0].entity]);
@@ -127,9 +133,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (read && ents.length <= 2) return this._stateText(read.entity, this._hass.states[read.entity]);
     const cov = ents.filter((e) => e.kind === 'cover');
     if (cov.length) return this._roomCoverLabel(k, L);
-    const cl = this._climateOf(ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const cl = this._climateOf(climIds(ents.filter((e) => e.kind === 'climate')));
     if (cl.t != null) return `${fmt(cl.t, 1)}°`;
     return ents.some((e) => TOGGLE_DOMAINS.includes(domainOf(e.entity)) || e.kind === 'light') ? t('off') : '';
+  },
+
+  _works(e) {
+    const st = this._st(e.entity), d = domainOf(e.entity);
+    return e.kind === 'media' ? st?.state === 'playing' : d === 'sensor' ? applianceRuns(st) : isOn(st);
   },
 
   /* open windows / doors, unlocked locks, leaks … */
@@ -182,7 +193,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   _layerSummary(ents) {
-    const c = this._climateOf(ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const c = this._climateOf(climIds(ents.filter((e) => e.kind === 'climate')));
     const parts = [];
     if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
     const cov = ents.filter((e) => e.kind === 'cover');

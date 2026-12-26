@@ -4,6 +4,7 @@
 
 Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
+  ed_wxPanel: 'Weather beside the plan', ed_wxPanelHelp: 'Now, today’s high and low and the next 7 days, next to or below the plan in every layer.', ed_thermOff: 'Offer “Off” for thermostats',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
@@ -13,6 +14,7 @@ Object.assign(STR.en, {
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
+  ed_wxPanel: 'Wetter neben dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute und die nächsten 7 Tage, neben oder unter dem Plan in jeder Ebene.', ed_thermOff: '„Aus“ für Thermostate anbieten',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',

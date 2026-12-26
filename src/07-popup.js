@@ -294,7 +294,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const head = this._head(r.name);
     v.append(head);
     const lights = this._roomEnts(k, L, 'light'), media = this._roomEnts(k, L, 'media'), clim = this._roomEnts(k, L, 'climate');
-    const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
+    const covers = this._roomEnts(k, L, 'cover'), leaks = this._roomEnts(k, L, 'leak'), others = this._roomEnts(k, L).filter((e) => ['other', 'appliance', 'security'].includes(e.kind));
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
     if (lights.length) v.append(this._roomLightBar(r, lights, upd));
@@ -309,11 +309,17 @@ Object.assign(GlassFloorplanCard.prototype, {
       media.forEach((e) => w.append(this._mediaSection(e, upd, media.length > 1)));
       return w;
     };
+    if (leaks.length) S.leaks = () => {
+      const w = mk('div', 'psec'), rows = mk('div', 'srows');
+      leaks.forEach((e) => rows.append(this._deviceRow(e.entity, upd, e)));
+      w.append(this._secHead(t('leaks'), true), rows);
+      return w;
+    };
     if (others.length) S.devices = () => this._devicesSection(others, upd);
     if (helpers.length) S.helpers = () => this._helperSection(helpers, upd);
     if (hasDoor) S.door = () => this._doorSection(upd);
-    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
-      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'helpers'];
+    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'leaks', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
+      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'leaks', 'helpers'];
     const keys = order.filter((x) => S[x]);
     const secs = keys.map((x) => S[x]());
     const tilesIn = (el) => el.querySelectorAll('.tile').length;
@@ -427,7 +433,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   _roomSubtitle(k, L, { lights, clim, covers, others }) {
     const r = this._M.byRoom[k], parts = [];
     if (L.type === 'climate' || (!lights.length && clim.length)) {
-      const c = this._climateOf(clim.map((e) => e.entity));
+      const c = L.type === 'climate' ? this._roomClimate(k) : this._climateOf(climIds(clim));
       if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
       if (c.h != null) parts.push(t('humidityPct', Math.round(c.h)));
     } else if (L.type === 'cover' || (!lights.length && covers.length)) {

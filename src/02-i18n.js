@@ -5,7 +5,7 @@ const pl = (n, one, many) => (n === 1 ? one : many);
 
 const STR = {
   en: {
-    layer: 'Layer', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum', layer_appliances: 'Appliances', layer_security: 'Protection',
+    layer: 'Layer', layer_light: 'Light', layer_climate: 'Environment', layer_cover: 'Shades', layer_vacuum: 'Vacuum', layer_appliances: 'Electronics', layer_security: 'Protection',
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
     playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
@@ -16,7 +16,7 @@ const STR = {
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
     modes: 'Mode', mode: 'Mode', allOff: 'All off', switchedOn: (n) => `${n} ${pl(n, 'light', 'lights')} switched on`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
-    outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week',
+    outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week', wxHigh: 'High', wxLow: 'Low', leaks: 'Leak sensors',
     humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door', floors: 'Floors',
     close_: 'Close', hourly: 'Hourly', days8: '8 days', compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
@@ -39,8 +39,8 @@ const STR = {
     act_heating: 'Heating', act_preheating: 'Preheating', act_cooling: 'Cooling', act_idle: 'Idle', act_off: 'Off', act_drying: 'Drying', act_fan: 'Fan', act_defrosting: 'Defrosting',
     // covers
     opening2: 'Opening …', closing: 'Closing …', coverOpen: 'Open', coverClosed: 'Closed', pctOpen: (n) => `${n} % open`,
-    coversOpening: (n) => `Opening ${n} ${pl(n, 'cover', 'covers')}`, coversClosing: (n) => `Closing ${n} ${pl(n, 'cover', 'covers')}`,
-    allClosed: 'All closed', allOpen: 'All open', nOfOpen: (n, m) => `${n} of ${m} open`, noCovers: 'No covers', nMoving: (n) => `${n} moving`,
+    coversOpening: (n) => `Opening ${n} ${pl(n, 'shade', 'shades')}`, coversClosing: (n) => `Closing ${n} ${pl(n, 'shade', 'shades')}`,
+    allClosed: 'All closed', allOpen: 'All open', nOfOpen: (n, m) => `${n} of ${m} open`, noCovers: 'No shades', nMoving: (n) => `${n} moving`,
     // vacuum
     cleaningRoom: (r) => `Cleaning ${r}`, cleaning: 'Cleaning', returning: 'Returning to dock', charging: 'Charging', docked: 'Docked', needsHelp: 'Needs help',
     beingCleaned: 'Being cleaned', cleaningRunning: 'Cleaning is running', returnTrip: 'Returning', cleaningPct: (p) => `Cleaning · ${p} %`, toDock: 'To dock',
@@ -67,7 +67,7 @@ const STR = {
     // relative time
     justNow: 'just now', yesterday: 'yesterday', at: (tm) => tm,
     mediaTv: 'TV', mediaSpeaker: 'Speaker', mediaGeneric: 'Media',
-    dom_climate: 'Thermostat', dom_cover: 'Cover', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
+    dom_climate: 'Thermostat', dom_cover: 'Shade', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
   },
   de: {
     layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter', layer_appliances: 'Geräte', layer_security: 'Schutz',
@@ -81,7 +81,7 @@ const STR = {
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
     modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', switchedOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} eingeschaltet`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
-    outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche',
+    outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche', wxHigh: 'Hoch', wxLow: 'Tief', leaks: 'Wassermelder',
     humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür', floors: 'Etagen',
     hourly: 'Stündlich', days8: '8 Tage', compass: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `gefühlt ${n}°`, lowHigh: (l, h) => `Tief ${l}°  ·  Hoch ${h}°`, humidity: 'Luftfeuchte', wind: 'Wind', sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang',

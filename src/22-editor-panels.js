@@ -1,5 +1,5 @@
 /* ================================================================== Floor plan editor: inspector panels */
-const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
+const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', leak: 'leaks', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
 const LAYER_ICONS = ['bulb', 'thermo', 'blinds', 'robot', 'moon', 'shield', 'sparkle', 'home', 'sofa', 'plug', 'fan', 'leaf', 'flame', 'drop', 'bolt', 'tv', 'lock', 'bell'];
 
 Object.assign(GfcEditor.prototype, {
@@ -802,7 +802,7 @@ Object.assign(GfcEditor.prototype, {
   },
 
   _pEnt(I) {
-    const e = this._selObj(), h = this._hs() || {}, st = h.states?.[e.entity], kind = kindOf(e.entity, st);
+    const e = this._selObj(), h = this._hs() || {}, st = h.states?.[e.entity], kind = kindFor(e, st);
     const M = this._model(), room = M?.byRoom?.[M.roomAt(e.at)];
     I.append(this._el(`<h2>${esc(e.name || this._fname(e.entity))}</h2><p class="lead" style="margin:2px 0 0">${esc(e.entity)}${room ? ` · ${esc(room.name)}` : ''}</p>`));
     if (!st) I.append(this._el(esc(t('ed_missingEntity')), 'eempty'));
@@ -1086,6 +1086,9 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
+    I.append(this._fieldEl(t('ed_wxPanel'), this._tglEl(!!c.weather_panel, (v) => this._change(() => set('weather_panel', v, false))), true));
+    I.append(this._el(`<p class="small">${esc(t('ed_wxPanelHelp'))}</p>`));
+    I.append(this._fieldEl(t('ed_thermOff'), this._tglEl(c.thermostat_off === true, (v) => this._change(() => set('thermostat_off', v, false))), true));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));
     const rot = String(c.mobile?.rotate ?? 'auto');
