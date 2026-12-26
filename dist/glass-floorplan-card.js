@@ -135,7 +135,7 @@ const STR = {
     turnOn: 'Turn on', turnOff: 'Turn off', action: 'Action', cancel: 'Cancel', tile: 'Tile', haCardHint: 'Shown in Home Assistant', button: 'Button', noButtons: 'No buttons yet',
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
-    modes: 'Mode', mode: 'Mode', allOff: 'All off', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
+    modes: 'Mode', mode: 'Mode', allOff: 'All off', allOn: 'All on', switchedOn: (n) => `${n} ${pl(n, 'light', 'lights')} switched on`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
     outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week',
     humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door', floors: 'Floors',
     close_: 'Close', hourly: 'Hourly', days8: '8 days', compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
@@ -200,7 +200,7 @@ const STR = {
     turnOn: 'Einschalten', turnOff: 'Ausschalten', action: 'Aktion', cancel: 'Abbrechen', tile: 'Kachel', haCardHint: 'Wird in Home Assistant angezeigt', button: 'Button', noButtons: 'Noch keine Buttons',
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
-    modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
+    modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', allOn: 'Alle an', switchedOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} eingeschaltet`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
     outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche',
     humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür', floors: 'Etagen',
     hourly: 'Stündlich', days8: '8 Tage', compass: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
@@ -3764,6 +3764,13 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* switches off everything switchable in the list (lights, switches, fans …) */
+  _allOn(lights) {
+    const off = lights.filter((id) => !unavailable(this._st(id)) && !isOn(this._st(id)));
+    if (!off.length) return;
+    for (const id of off) this._optimistic[id] = { on: true, until: Date.now() + 2500 };
+    this._kickOptimistic();
+    this._call('light', 'turn_on', { entity_id: off }).then(() => this._toast(t('switchedOn', off.length))).catch(() => { this._optimistic = {}; this._update(true); });
+  }
   _allOff(eids) {
     const on = eids.filter((id) => isOn(this._st(id)));
     if (!on.length) return;
@@ -4278,7 +4285,8 @@ Object.assign(GlassFloorplanCard.prototype, {
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
     // Golden hours / Relax for all lights of the room, on top so they need no scrolling (see 04d)
-    const sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
+    let sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
+    if (sc && !lights.some((l) => inScenes(this._hass, l.entity, sc))) sc = null;
     if (sc) {
       const row = mk('div', 'pf psc');
       for (const [which, ic] of [['golden', 'sunset'], ...(sc.relax ? [['relax', 'candle']] : [])]) {
@@ -4335,8 +4343,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     }
     upd.push(() => { head.querySelector('p').textContent = this._roomSubtitle(k, L, { lights, clim, covers, others }); });
 
-    // footer: everything off / covers up & down
+    // footer: all lights on (where Golden hours isn't the way to do that), everything off / covers up & down
     const foot = mk('div', 'pf');
+    if (!sc && lights.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
+      const ids = lights.map((e) => e.entity), on = mk('button', 'pbtn', `${icon('bulb')}<span>${esc(t('allOn'))}</span>`);
+      on.addEventListener('click', () => this._allOn(ids));
+      upd.push(() => { on.disabled = !ids.some((id) => { const s = this._st(id); return !unavailable(s) && !isOn(s); }); });
+      foot.append(on);
+    }
     const offable = [...lights, ...others].map((e) => e.entity).filter((id) => TOGGLE_DOMAINS.includes(domainOf(id)));
     if (offable.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
       const off = mk('button', 'pbtn', `${icon('power')}<span>${esc(t('allOff'))}</span>`);

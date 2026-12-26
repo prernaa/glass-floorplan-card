@@ -1251,6 +1251,13 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   /* switches off everything switchable in the list (lights, switches, fans …) */
+  _allOn(lights) {
+    const off = lights.filter((id) => !unavailable(this._st(id)) && !isOn(this._st(id)));
+    if (!off.length) return;
+    for (const id of off) this._optimistic[id] = { on: true, until: Date.now() + 2500 };
+    this._kickOptimistic();
+    this._call('light', 'turn_on', { entity_id: off }).then(() => this._toast(t('switchedOn', off.length))).catch(() => { this._optimistic = {}; this._update(true); });
+  }
   _allOff(eids) {
     const on = eids.filter((id) => isOn(this._st(id)));
     if (!on.length) return;
