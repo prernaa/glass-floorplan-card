@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.13';
+const VERSION = '0.6.3-prerna.14';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -56,11 +56,23 @@ const lighten = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
 
 /* Room temperature → colour (cold blue · comfortable mint · warm amber · hot red) */
 const TEMP_STOPS = [[15, [86, 150, 255]], [18.5, [96, 200, 250]], [21, [122, 222, 178]], [23.5, [255, 196, 92]], [27, [255, 104, 72]]];
+let TEMP_F = false; // Home Assistant shows °F (set with the language): the stops above are °C
 function tempRgb(v) {
   if (v == null) return [150, 156, 170];
+  if (TEMP_F) v = (v - 32) / 1.8;
   let i = 0;
   while (i < TEMP_STOPS.length - 2 && v > TEMP_STOPS[i + 1][0]) i++;
   const [a, c1] = TEMP_STOPS[i], [b, c2] = TEMP_STOPS[i + 1];
+  return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
+}
+
+/* the same for a day outside, over a wider range */
+const OUT_STOPS = [[-10, [110, 130, 255]], [0, [86, 170, 255]], [10, [96, 205, 200]], [18, [150, 215, 110]], [25, [255, 190, 80]], [32, [255, 104, 72]]];
+function outRgb(v, f) {
+  if (f) v = (v - 32) / 1.8;
+  let i = 0;
+  while (i < OUT_STOPS.length - 2 && v > OUT_STOPS[i + 1][0]) i++;
+  const [a, c1] = OUT_STOPS[i], [b, c2] = OUT_STOPS[i + 1];
   return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
 }
 
@@ -125,7 +137,7 @@ const pl = (n, one, many) => (n === 1 ? one : many);
 
 const STR = {
   en: {
-    layer: 'Layer', layer_light: 'Light', layer_climate: 'Climate', layer_cover: 'Covers', layer_vacuum: 'Vacuum', layer_appliances: 'Appliances', layer_security: 'Protection',
+    layer: 'Layer', layer_light: 'Light', layer_climate: 'Environment', layer_cover: 'Shades', layer_vacuum: 'Vacuum', layer_appliances: 'Electronics', layer_security: 'Protection',
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
     playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
@@ -136,7 +148,7 @@ const STR = {
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
     nOn: (n) => `${n} on`, nActive: (n) => `${n} active`, lightsOn: (n) => `${n} ${pl(n, 'light', 'lights')} on`, allOffState: 'All off',
     modes: 'Mode', mode: 'Mode', allOff: 'All off', switchedOn: (n) => `${n} ${pl(n, 'light', 'lights')} switched on`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'light', 'lights') : pl(n, 'device', 'devices')} switched off`,
-    outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week',
+    outside: 'Outside', inside: 'Inside', insideAvg: 'Inside Ø', weather: 'Weather', weatherForecast: 'Weather – forecast for the week', wxHigh: 'High', wxLow: 'Low', leaks: 'Leak sensors',
     humidityPct: (n) => `${n} % humidity`, noReadings: 'No readings', frontDoor: 'Front door', floors: 'Floors',
     close_: 'Close', hourly: 'Hourly', days8: '8 days', compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `feels like ${n}°`, lowHigh: (l, h) => `Low ${l}°  ·  High ${h}°`, humidity: 'Humidity', wind: 'Wind', sunrise: 'Sunrise', sunset: 'Sunset',
@@ -159,8 +171,8 @@ const STR = {
     act_heating: 'Heating', act_preheating: 'Preheating', act_cooling: 'Cooling', act_idle: 'Idle', act_off: 'Off', act_drying: 'Drying', act_fan: 'Fan', act_defrosting: 'Defrosting',
     // covers
     opening2: 'Opening …', closing: 'Closing …', coverOpen: 'Open', coverClosed: 'Closed', pctOpen: (n) => `${n} % open`,
-    coversOpening: (n) => `Opening ${n} ${pl(n, 'cover', 'covers')}`, coversClosing: (n) => `Closing ${n} ${pl(n, 'cover', 'covers')}`,
-    allClosed: 'All closed', allOpen: 'All open', nOfOpen: (n, m) => `${n} of ${m} open`, noCovers: 'No covers', nMoving: (n) => `${n} moving`,
+    coversOpening: (n) => `Opening ${n} ${pl(n, 'shade', 'shades')}`, coversClosing: (n) => `Closing ${n} ${pl(n, 'shade', 'shades')}`,
+    allClosed: 'All closed', allOpen: 'All open', nOfOpen: (n, m) => `${n} of ${m} open`, noCovers: 'No shades', nMoving: (n) => `${n} moving`,
     // vacuum
     cleaningRoom: (r) => `Cleaning ${r}`, cleaning: 'Cleaning', returning: 'Returning to dock', charging: 'Charging', docked: 'Docked', needsHelp: 'Needs help',
     beingCleaned: 'Being cleaned', cleaningRunning: 'Cleaning is running', returnTrip: 'Returning', cleaningPct: (p) => `Cleaning · ${p} %`, toDock: 'To dock',
@@ -187,7 +199,7 @@ const STR = {
     // relative time
     justNow: 'just now', yesterday: 'yesterday', at: (tm) => tm,
     mediaTv: 'TV', mediaSpeaker: 'Speaker', mediaGeneric: 'Media',
-    dom_climate: 'Thermostat', dom_cover: 'Cover', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
+    dom_climate: 'Thermostat', dom_cover: 'Shade', dom_light: 'Light', dom_media_player: 'Media', dom_sensor: 'Sensor', dom_fan: 'Fan', dom_lock: 'Lock', dom_switch: 'Switch', dom_binary_sensor: 'Sensor',
   },
   de: {
     layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter', layer_appliances: 'Geräte', layer_security: 'Schutz',
@@ -201,7 +213,7 @@ const STR = {
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
     nOn: (n) => `${n} an`, nActive: (n) => `${n} aktiv`, lightsOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} an`, allOffState: 'Alles aus',
     modes: 'Mode', mode: 'Mode', allOff: 'Alle aus', switchedOn: (n) => `${n} ${pl(n, 'Licht', 'Lichter')} eingeschaltet`, switchedOff: (n, lights) => `${n} ${lights ? pl(n, 'Licht', 'Lichter') : pl(n, 'Gerät', 'Geräte')} ausgeschaltet`,
-    outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche',
+    outside: 'Außen', inside: 'Innen', insideAvg: 'Innen Ø', weather: 'Wetter', weatherForecast: 'Wetter – Vorhersage für die Woche', wxHigh: 'Hoch', wxLow: 'Tief', leaks: 'Wassermelder',
     humidityPct: (n) => `${n} % Luftfeuchte`, noReadings: 'Keine Messwerte', frontDoor: 'Haustür', floors: 'Etagen',
     hourly: 'Stündlich', days8: '8 Tage', compass: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'],
     feelsLike: (n) => `gefühlt ${n}°`, lowHigh: (l, h) => `Tief ${l}°  ·  Hoch ${h}°`, humidity: 'Luftfeuchte', wind: 'Wind', sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang',
@@ -476,19 +488,26 @@ const FURN_KINDS = {
 /* Built-in layers: which kinds of placed devices they show */
 const LAYER_TYPES = {
   light: { icon: 'bulb', kinds: ['light'] },
-  climate: { icon: 'thermo', kinds: ['climate'] },
+  /* thermostats, temperature with humidity, air quality (CO2, radon …), leak sensors */
+  climate: { icon: 'thermo', kinds: ['climate', 'leak'] },
   cover: { icon: 'blinds', kinds: ['cover'] },
   vacuum: { icon: 'robot', kinds: ['vacuum'] },
   /* TV, speakers, fridge, dishwasher, washer, smart plugs … */
   appliances: { icon: 'plug', kinds: ['media', 'appliance'] },
   /* door and window contacts, locks, the alarm, leak / smoke / motion sensors, cameras, the front door opener */
-  security: { icon: 'shield', kinds: ['security', 'door'] },
+  security: { icon: 'shield', kinds: ['security', 'leak', 'door'] },
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
-const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'door', 'climate', 'cover'];
+const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'leak', 'door', 'climate', 'cover'];
+/* what `kind:` of a device may say, where its own kind does not fit (a fridge's door sensor as the fridge) */
+const DEVICE_KINDS = ['media', 'appliance', 'security', 'leak', 'climate', 'cover'];
+const kindFor = (e, st) => (DEVICE_KINDS.includes(e?.kind) ? e.kind : kindOf(e?.entity, st));
+/* air quality next to temperature and humidity: device class → what is written under the value */
+const AIR_CLASSES = { carbon_dioxide: 'CO₂', radon: 'Radon', pm1: 'PM1', pm25: 'PM2.5', pm10: 'PM10', volatile_organic_compounds: 'VOC', volatile_organic_compounds_parts: 'VOC', aqi: 'AQI' };
+const CLIMATE_CLASSES = ['temperature', 'humidity', ...Object.keys(AIR_CLASSES)];
 /* A built-in layer in the configuration: 'light', or { type: 'light', entities: [...] } with extra devices of any kind */
 const builtinType = (l) => (typeof l === 'string' ? (LAYER_TYPES[l] ? l : null) : l && LAYER_TYPES[l.type] && !l.show ? l.type : null);
 /* the extra devices of a built-in layer (TVs have their own layer now: appliances) */
@@ -498,20 +517,34 @@ function layerExtras(l) {
 /* the built-in layer a kind of device belongs to */
 const layerOfKind = (k) => Object.keys(LAYER_TYPES).find((ty) => LAYER_TYPES[ty].kinds.includes(k)) || null;
 const SECURITY_CLASSES = ['door', 'window', 'garage_door', 'opening', 'moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'tamper', 'motion', 'occupancy', 'presence', 'vibration', 'lock', 'sound'];
-const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
+const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|refrigerat|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
 
 function kindOf(eid, st) {
   const d = domainOf(eid), dc = st?.attributes?.device_class;
   if (d === 'light') return 'light';
   if (d === 'media_player') return 'media';
-  if (d === 'climate' || d === 'water_heater' || d === 'humidifier') return 'climate';
-  if (d === 'sensor' && (dc === 'temperature' || dc === 'humidity')) return 'climate';
+  if (d === 'climate' || d === 'water_heater') return 'climate';
+  if (d === 'humidifier') return 'appliance';
+  if (d === 'sensor' && CLIMATE_CLASSES.includes(dc)) return 'climate';
   if (d === 'cover') return 'cover';
   if (['lock', 'alarm_control_panel', 'siren', 'camera', 'valve'].includes(d)) return 'security';
+  if (d === 'binary_sensor' && dc === 'moisture') return 'leak';
   if (d === 'binary_sensor' && SECURITY_CLASSES.includes(dc)) return 'security';
   if (['switch', 'fan', 'remote', 'select', 'button', 'binary_sensor', 'sensor'].includes(d) && APPLIANCE_WORDS.test(`${eid} ${st?.attributes?.friendly_name || ''}`)) return 'appliance';
   if (d === 'switch' && ['outlet', 'switch'].includes(dc)) return 'appliance';
   return 'other';
+}
+
+/* The humidity shown with a temperature sensor: `humidity:` of the device, else the humidity sensor of the same Home Assistant
+ * device (not its averages, highs and lows). false = none */
+function humidityFor(e, hass, placed) {
+  if (e.humidity === false || domainOf(e.entity) !== 'sensor') return null;
+  const S = hass?.states || {}, E = hass?.entities || {}, dc = (id) => S[id]?.attributes?.device_class;
+  if (e.humidity) return e.humidity;
+  const dev = E[e.entity]?.device_id;
+  if (!dev || dc(e.entity) !== 'temperature') return null;
+  return Object.keys(E).filter((id) => E[id].device_id === dev && domainOf(id) === 'sensor' && dc(id) === 'humidity' && !E[id].hidden && !placed.has(id)
+    && !/(^|_)(avg|average|mean|high|low|min|max)(_|$)/.test(id)).sort((a, b) => a.length - b.length)[0] || null;
 }
 
 /* Window and door contacts: a binary sensor of a window / door, or a sensor that says open / tilted / closed (window handles) */
@@ -594,6 +627,7 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
+    kind: e.kind, humidity: e.humidity === false ? false : typeof e.humidity === 'string' ? e.humidity : null,
     plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
@@ -837,9 +871,17 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
   };
-  for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
+  for (const e of ents) e.kind = kindFor(e, st(e.entity));
+  const placed = new Set(ents.map((e) => e.entity));
+  for (const e of ents) e.hum = e.kind === 'climate' ? humidityFor(e, hass, placed) : null;
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
+
+  // the weather panel beside the plan: `weather_panel: true` or a weather entity
+  const wp = cfg.weather_panel, wpe = wp ? (typeof wp === 'string' ? wp : typeof wp === 'object' && wp.entity) || M.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) : null;
+  M.wxTile = !!M.weather;
+  M.wxPanel = wpe ? { days: clamp(Math.round(+wp.days || 7), 1, 10) } : null;
+  if (wpe) M.weather = wpe;
 
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'
   const own = bboxOf(rooms.map((r) => r.r));
@@ -889,7 +931,7 @@ function finishModel(M, hass, mobile) {
 
   // indoor climate: configured sensors, else every placed temperature / humidity source
   const ic = M.cfg.indoor;
-  M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity);
+  M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : climIds(M.ents.filter((e) => e.kind === 'climate'));
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
   const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
@@ -904,7 +946,7 @@ function buildLayers(M) {
   if (!Array.isArray(list) || !list.length) {
     list = [];
     if (M.ents.some((e) => e.kind === 'light')) list.push('light');
-    if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
+    if (M.ents.some((e) => e.kind === 'climate' || e.kind === 'leak')) list.push('climate');
     if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
     if (M.vac) list.push('vacuum');
     if (M.ents.some((e) => e.kind === 'media' || e.kind === 'appliance')) list.push('appliances');
@@ -933,6 +975,8 @@ function buildLayers(M) {
   if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
   return out;
 }
+/* the entities behind climate devices on the plan: each with the humidity shown with it */
+const climIds = (ents) => ents.flatMap((e) => (e.hum ? [e.entity, e.hum] : [e.entity]));
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity) || (!!e.members && L.ents.has(e.members[0])));
 
 /* ---------------------------------------------------------------- Window and door contacts
@@ -952,7 +996,7 @@ function assignOpenings(M, hass) {
   M.openings = ops;
   for (const e of M.ents) {
     e.win = null;
-    if (e.opening === false || e.kind === 'light' || e.kind === 'media') continue;
+    if (e.opening === false || ['light', 'media', 'appliance'].includes(e.kind)) continue;
     const st = hass?.states?.[e.entity];
     if (e.opening !== true && !openingSensor(e.entity, st)) continue;
     const p = e.at || (M.byRoom[e.room] && center(M.byRoom[e.room].r));
@@ -986,7 +1030,7 @@ function placeWidgets(M, mobile) {
   // unless they are put into the plan; the bar stands upright on a laptop and lies on a phone unless told otherwise
   M.wopt = { size: CARD_SIZES.includes(oc.size) ? oc.size : 'normal', barH: mobile ? ob.direction !== 'vertical' : ob.direction === 'horizontal' };
   const out = { card: null, weather: null, indoor: null, door: null, bar: null, side: null };
-  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
+  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.wxTile : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;
@@ -1344,8 +1388,8 @@ function fxHass(h, fx, cache) {
 }
 
 
-/* ---------------------------------------------------------------- Lights that come onto the plan by themselves
- * A light added to Home Assistant shows up in the room of its area without opening the editor. Only lights that are on
+/* ---------------------------------------------------------------- Lights and shades that come onto the plan by themselves
+ * A light or shade (cover) added to Home Assistant shows up in the room of its area without opening the editor. Only those that are on
  * none of the floors yet: whatever is placed stays as it is, and a light removed in the editor (`auto_lights_off`) stays
  * away. No groups, hidden or diagnostic lights, none labelled hidden_floor_plan. Nothing is written to the configuration – placing the light in the editor
  * fixes its position. `auto_lights: false` switches this off. */
@@ -1367,7 +1411,7 @@ function autoLightsFor(cfg, floorCfg, hass) {
   const taken = (Array.isArray(floorCfg.entities) ? floorCfg.entities : []).map((e) => normPt(e?.at)).filter(Boolean);
   const out = [];
   for (const id of Object.keys(h.states).sort()) {
-    if (domainOf(id) !== 'light' || isFx(id) || known.has(id)) continue;
+    if (!['light', 'cover'].includes(domainOf(id)) || isFx(id) || known.has(id)) continue;
     const st = h.states[id], reg = h.entities[id];
     // groups: Home Assistant's own list their members, Hue rooms and zones say so
     if (!reg || reg.hidden || reg.entity_category || planHidden(h, id) || st.attributes?.is_hue_group || st.attributes?.entity_id) continue;
@@ -1376,7 +1420,7 @@ function autoLightsFor(cfg, floorCfg, hass) {
     if (!room) continue;
     const at = freeSpot(normRect(room.rect), taken);
     taken.push(at);
-    out.push({ entity: id, at, icon: guessLampIcon(id, st) });
+    out.push(domainOf(id) === 'light' ? { entity: id, at, icon: guessLampIcon(id, st) } : { entity: id, at });
   }
   return out;
 }
@@ -2668,6 +2712,7 @@ class GlassFloorplanCard extends HTMLElement {
     const h = this._hass, c = this._config.language;
     const l = c && c !== 'auto' ? c : h?.locale?.language || h?.language || 'en';
     LANG = String(l).toLowerCase().startsWith('de') ? 'de' : 'en';
+    TEMP_F = h?.config?.unit_system?.temperature === '°F';
     LOCALE = h?.locale?.language || h?.language || (LANG === 'de' ? 'de-DE' : 'en');
   }
 
@@ -2823,7 +2868,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._flH = flBar ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
-    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}</style>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}${STYLES_W}</style>
 <div class="root boot${this._m ? ' m' : ''}${this._inPreview() || this._ev ? ' pv' : ''}${this._ev ? ' ev' : ''}${this._ev?.bare ? ' bare' : ''} ri-${roomIconStyle(M.cfg)}" style="${springVars()}${roomIconVars(M.cfg)}">
   <svg class="defs" width="0" height="0" aria-hidden="true"><defs>
     <linearGradient id="gfcg" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#fbfbfd" stop-opacity=".94"/><stop offset=".55" stop-color="#d8dae1" stop-opacity=".8"/><stop offset="1" stop-color="#9ca1ad" stop-opacity=".7"/></linearGradient>
@@ -2841,6 +2886,7 @@ class GlassFloorplanCard extends HTMLElement {
     ${this._m && M.rooms.length && !Wd.card && M.cfg.layer_card !== false ? `<div class="gcard${cmp}"></div>` : ''}
     ${empty}
   </div>
+  ${M.wxPanel && !this._ev?.bare ? this._wxPanelHtml() : ''}
   ${M.dep ? '<div class="dview"></div>' : ''}
   ${M.dep?.map ? '<div class="tview"></div>' : ''}
   ${dock ? bar : ''}
@@ -2856,6 +2902,8 @@ class GlassFloorplanCard extends HTMLElement {
     this._applyTheme();
     this._stage = $('.stage');
     this._gcard = $('.gcard');
+    this._wxEl = $('.wxpan');
+    this._wxH = null;
     this._sideEl = $('.side, .mside');
     this._dview = $('.dview');
     this._tview = $('.tview');
@@ -2875,6 +2923,7 @@ class GlassFloorplanCard extends HTMLElement {
 
     this.shadowRoot.querySelectorAll('.fls button').forEach((b) => b.addEventListener('click', () => this._setFloor(b.dataset.floor)));
     this._buildSide();
+    this._wireWxPanel();
     this._wire();
     if (this._m) this._mobileInit();
     this._ro = new ResizeObserver(() => this._layout());
@@ -2917,11 +2966,11 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'light') return `${open('lamp', 'light')}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}${this._iconHtml(e.icon || 'bulb')}</${tag}>`;
     const st = this._hass?.states?.[e.entity], d = domainOf(e.entity);
     if (e.kind === 'climate' && (d === 'climate' || d === 'sensor')) {
-      const sens = d === 'sensor';
-      return `${open(`dev val${sens ? ' sens' : ' clim'}`, 'climate')}<i class="halo"></i><i class="disc"></i><span class="vt"></span>${sens ? '' : `<i class="act">${icon('flame')}</i>`}</${tag}>`;
+      const sens = d === 'sensor', two = sens && (e.hum || AIR_CLASSES[st?.attributes?.device_class]);
+      return `${open(`dev val${sens ? ` sens${two ? ' duo' : ''}` : ' clim'}`, 'climate')}<i class="halo"></i><i class="disc"></i>${sens ? '' : CLIM_DIAL}<span class="vt"></span>${sens ? '' : `<i class="act">${icon('flame')}</i>`}</${tag}>`;
     }
     const ring = e.kind === 'cover' ? RING : '';
-    return `${open(`dev ${e.kind === 'media' ? 'tv' : e.kind === 'cover' ? 'cov' : 'oth'}`, e.kind)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${ring}${this._iconHtml(e.icon || this._autoIcon(e.entity, st))}</${tag}>`;
+    return `${open(`dev ${e.kind === 'media' ? 'tv' : e.kind === 'cover' ? 'cov' : e.kind === 'leak' ? 'oth leak' : 'oth'}`, e.kind)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${ring}${this._iconHtml(e.icon || this._autoIcon(e.entity, st))}</${tag}>`;
   }
 
   /* Glass icon by name, or a Home Assistant icon (mdi:…) */
@@ -2954,6 +3003,10 @@ class GlassFloorplanCard extends HTMLElement {
     // a doorbell (event of a ring)
     if (d === 'event') return dc === 'doorbell' || [].concat(a.event_types || []).some((x) => /ring|ding|bell|klingel/i.test(x)) ? 'bell' : 'dot';
     if (d === 'alarm_control_panel') return 'shield';
+    if (APPLIANCE_ICONS.length && ['sensor', 'binary_sensor', 'switch'].includes(d) && !['door', 'moisture', 'temperature', 'humidity'].includes(dc)) {
+      const hit = APPLIANCE_ICONS.find(([re]) => re.test(eid));
+      if (hit) return hit[1];
+    }
     if (d === 'binary_sensor') {
       if (['door', 'garage_door'].includes(dc)) return isOn(st) ? 'doorOpen' : 'door';
       if (['window', 'opening'].includes(dc)) return isOn(st) ? 'windowOpen' : 'window';
@@ -2973,7 +3026,7 @@ class GlassFloorplanCard extends HTMLElement {
 
   _watchList() {
     const M = this._M, ids = new Set(['sun.sun']);
-    for (const e of M.ents) { ids.add(e.entity); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
+    for (const e of M.ents) { ids.add(e.entity); if (e.hum) ids.add(e.hum); if (e.power) ids.add(e.power); if (e.scene) ids.add(e.scene); (e.members || []).forEach((m) => ids.add(m)); }
     for (const r of M.rooms) r.helpers.forEach((h) => ids.add(h));
     if (M.door) { ids.add(M.door.open); ids.add(M.door.bell); }
     if (M.weather) ids.add(M.weather);
@@ -3005,12 +3058,15 @@ class GlassFloorplanCard extends HTMLElement {
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
+    // the weather panel: beside the plan or below it, wherever the plan stays larger
+    const wx = this._wxFit({ W: W - 2 * padX, extra: sideW + sgap, H: screen ? avail - fh - 2 * padY : 0, S, pu });
+    if (wx) pu = wx.pu;
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(sh + 2 * padY + fh);
-    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
+    const H = avail || Math.round(Math.max(sh + (wx?.addH || 0), wx?.minH || 0) + 2 * padY + fh);
+    let sx = Math.round((W - sw - sideW - sgap - (wx?.addW || 0)) / 2), sy = Math.round(fh + (H - fh - sh - (wx?.addH || 0)) / 2);
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -3023,6 +3079,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
+    if (wx) this._wxPlace(wx, wx.col ? { left: sx + sw + sgap + sideW + wx.gap, top: sy + (B[1] - S.y) * pu + 6.5 * u } : { left: sx + sw / 2 - wx.w / 2, top: sy + sh + wx.gap });
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -3091,7 +3148,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (el.classList.contains('hid')) { el.style.left = `${this._G.px(e.at[0])}%`; el.style.top = `${this._G.py(e.at[1])}%`; continue; }
       const rm = M.byRoom[e.room], cl = el.classList;
       // full size in cm (as in the styles: 52, 50 or 44 × --u)
-      const cm = (cl.contains('lamp') ? 52 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
+      const cm = (cl.contains('lamp') ? 52 : cl.contains('clim') ? 62 : cl.contains('leak') ? 34 : cl.contains('duo') ? 48 : cl.contains('val') && !cl.contains('sens') ? 50 : 44) * D;
       items.push({ el, e, cm, part: rm && (rm.parts.find((q) => inRect(q, e.at)) || rm.r), room: rm && [(rm.r[0] - S.x) * pu + g / 2, (rm.r[1] - S.y) * pu + g / 2, (rm.r[2] - S.x) * pu - g / 2, (rm.r[3] - S.y) * pu - g / 2] });
     }
     let k = 1;
@@ -3403,7 +3460,8 @@ class GlassFloorplanCard extends HTMLElement {
     if (e.kind === 'media') return this._mediaLabel(st);
     if (e.kind === 'cover') return this._coverText(st);
     if (d === 'climate') return this._climText(st);
-    return this._stateText(e.entity, st);
+    const hum = e.hum && this._hass.states[e.hum];
+    return [this._stateText(e.entity, st), hum && !unavailable(hum) ? `${Math.round(num(hum))} %` : ''].filter(Boolean).join(' · ');
   }
   _stateText(eid, st) {
     const d = domainOf(eid), a = st?.attributes || {};
@@ -3412,7 +3470,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (d === 'sensor' && openingSensor(eid, st)) { const o = openState(eid, st); return o === 'tilt' ? t('tilted') : t(o === 'open' ? 'bs_window_on' : 'bs_window_off'); }
     if (d === 'sensor' || (d === 'input_number' || d === 'number')) {
       const v = num(st);
-      if (v == null) return String(st.state);
+      if (v == null || isTime(st.state)) return this._hass.formatEntityState ? this._hass.formatEntityState(st) : String(st.state).replace(/_/g, ' ');
       const dig = Math.abs(v) < 10 && v % 1 ? 1 : a.device_class === 'temperature' ? 1 : 0;
       return `${fmt(v, dig)}${a.unit_of_measurement ? (a.unit_of_measurement === '°C' || a.unit_of_measurement === '°F' ? '°' : ` ${a.unit_of_measurement}`) : ''}`;
     }
@@ -3626,6 +3684,8 @@ class GlassFloorplanCard extends HTMLElement {
     const st = this._st(e.entity), d = domainOf(e.entity), a = st?.attributes || {};
     let on = false, c = [255, 214, 150];
     if (TOGGLE_DOMAINS.includes(d)) { on = isOn(st); c = d === 'fan' ? [120, 220, 255] : d === 'humidifier' ? [110, 200, 255] : [255, 214, 120]; }
+    else if (d === 'sensor') { on = applianceRuns(st); c = [120, 200, 255]; }
+    else if (e.kind === 'leak') { on = isOn(st); c = [255, 92, 70]; }
     else if (d === 'binary_sensor') { on = isOn(st); c = ['motion', 'occupancy', 'presence'].includes(a.device_class) ? [120, 200, 255] : [255, 170, 70]; }
     else if (d === 'lock') { on = ['unlocked', 'open', 'opening', 'jammed'].includes(st?.state); c = st?.state === 'jammed' ? [255, 90, 70] : [255, 170, 70]; }
     else if (d === 'alarm_control_panel') { on = String(st?.state).startsWith('armed') || st?.state === 'triggered'; c = st?.state === 'triggered' ? [255, 80, 60] : [48, 209, 88]; }
@@ -3637,12 +3697,12 @@ class GlassFloorplanCard extends HTMLElement {
     el.style.setProperty('--cl', lighten(c, 0.5).join(','));
     if (!e.icon) {
       const ic = this._autoIcon(e.entity, st);
-      if (el.dataset.ic !== ic) { el.dataset.ic = ic; el.querySelector('.ic')?.remove(); el.insertAdjacentHTML('beforeend', icon(ic)); }
+      if (el.dataset.ic !== ic) { el.dataset.ic = ic; el.querySelector(':scope > .ic, :scope > ha-icon')?.remove(); el.insertAdjacentHTML('beforeend', this._iconHtml(ic)); }
     }
   }
 
   _updRooms() {
-    const L = this._layer();
+    const L = this._layer(), h = this._hass;
     for (const [k, el] of Object.entries(this._roomEls)) {
       const ls = this._M.ents.filter((e) => e.kind === 'light' && e.room === k && e.at);
       const onL = ls.filter((l) => isOn(this._st(l.entity)));
@@ -3656,7 +3716,7 @@ class GlassFloorplanCard extends HTMLElement {
       if (tc.t != null) el.style.setProperty('--tc', tempRgb(tc.t).join(','));
       let s = '';
       if (L.type === 'vacuum') s = this._roomCleanLabel(k);
-      else if (L.type === 'climate') s = [tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
+      else if (L.type === 'climate') s = [this._roomEnts(k, L, 'leak').some((e) => isOn(h.states[e.entity])) ? t('bs_moisture_on') : '', tc.t != null ? `${fmt(tc.t, 1)}°` : '', tc.h != null ? `${Math.round(tc.h)} %` : ''].filter(Boolean).join(' · ');
       else if (L.type === 'cover') s = this._roomCoverLabel(k, L);
       else if (L.type === 'light') {
         const lit = this._roomEnts(k, L, 'light');
@@ -3933,7 +3993,13 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return { t: avg(ts), h: avg(hs), n: ts.length };
   }
-  _roomClimate(k) { return this._climateOf(this._M.ents.filter((e) => e.room === k && e.kind === 'climate').map((e) => e.entity)); }
+  /* a room's own sensors come first: a thermostat may report the average of several rooms */
+  _roomClimate(k) {
+    const cl = this._M.ents.filter((e) => e.room === k && e.kind === 'climate'), sens = this._climateOf(climIds(cl.filter((e) => domainOf(e.entity) === 'sensor')));
+    if (sens.t != null && sens.h != null) return sens;
+    const all = this._climateOf(climIds(cl));
+    return { t: sens.t ?? all.t, h: sens.h ?? all.h, n: sens.n || all.n };
+  }
 
   _updSide() {
     const h = this._hass, S = this.shadowRoot, M = this._M;
@@ -3955,6 +4021,7 @@ class GlassFloorplanCard extends HTMLElement {
       inn.querySelector('.s').textContent = c.h != null ? t('humidityPct', Math.round(c.h)) : t('noReadings');
     }
     this._sideUpd?.forEach((f) => f());
+    this._updWxPanel();
     if (this._popKind === 'weather') this._upd.forEach((f) => f());
   }
 
@@ -4280,7 +4347,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const head = this._head(r.name);
     v.append(head);
     const lights = this._roomEnts(k, L, 'light'), media = this._roomEnts(k, L, 'media'), clim = this._roomEnts(k, L, 'climate');
-    const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
+    const covers = this._roomEnts(k, L, 'cover'), leaks = this._roomEnts(k, L, 'leak'), others = this._roomEnts(k, L).filter((e) => ['other', 'appliance', 'security'].includes(e.kind));
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
     if (lights.length) v.append(this._roomLightBar(r, lights, upd));
@@ -4295,11 +4362,17 @@ Object.assign(GlassFloorplanCard.prototype, {
       media.forEach((e) => w.append(this._mediaSection(e, upd, media.length > 1)));
       return w;
     };
+    if (leaks.length) S.leaks = () => {
+      const w = mk('div', 'psec'), rows = mk('div', 'srows');
+      leaks.forEach((e) => rows.append(this._deviceRow(e.entity, upd, e)));
+      w.append(this._secHead(t('leaks'), true), rows);
+      return w;
+    };
     if (others.length) S.devices = () => this._devicesSection(others, upd);
     if (helpers.length) S.helpers = () => this._helperSection(helpers, upd);
     if (hasDoor) S.door = () => this._doorSection(upd);
-    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
-      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'helpers'];
+    const order = { light: ['lights', 'media', 'helpers', 'door', 'devices', 'climate', 'covers'], climate: ['climate', 'leaks', 'devices', 'lights'], cover: ['covers', 'devices', 'lights'] }[L.type]
+      || ['lights', 'climate', 'covers', 'media', 'devices', 'door', 'leaks', 'helpers'];
     const keys = order.filter((x) => S[x]);
     const secs = keys.map((x) => S[x]());
     const tilesIn = (el) => el.querySelectorAll('.tile').length;
@@ -4413,7 +4486,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   _roomSubtitle(k, L, { lights, clim, covers, others }) {
     const r = this._M.byRoom[k], parts = [];
     if (L.type === 'climate' || (!lights.length && clim.length)) {
-      const c = this._climateOf(clim.map((e) => e.entity));
+      const c = L.type === 'climate' ? this._roomClimate(k) : this._climateOf(climIds(clim));
       if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
       if (c.h != null) parts.push(t('humidityPct', Math.round(c.h)));
     } else if (L.type === 'cover' || (!lights.length && covers.length)) {
@@ -4892,6 +4965,13 @@ const MODE_LABELS = ['Dashboard mode', 'Dashboard-Modus'];
 /* ================================================================== Climate layer: room temperatures, thermostats, dial */
 const HVAC_ICON = { off: 'power', heat: 'flame', cool: 'snowflake', heat_cool: 'thermo', auto: 'autoMode', dry: 'drop', fan_only: 'fan' };
 const HVAC_ORDER = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'];
+/* a thermostat's dial around its reading: the scale and, in color, the part it holds the room at */
+const CLIM_DIAL = '<svg class="cdial" viewBox="0 0 40 40" aria-hidden="true"><circle class="ct" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="75 100"/><circle class="cs" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="0 100"/><circle class="cc" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="0 100"/></svg>';
+/* good / so-so / bad from these values on (CO2: ppm, radon: pCi/L or Bq/m³, particles: µg/m³) */
+function airRgb(dc, v, unit) {
+  const lim = { carbon_dioxide: [1000, 1500], radon: /bq/i.test(unit || '') ? [74, 148] : [2, 4], pm1: [12, 35], pm25: [12, 35], pm10: [45, 100], aqi: [50, 100] }[dc];
+  return v == null || !lim ? [150, 190, 220] : v < lim[0] ? [110, 214, 150] : v < lim[1] ? [255, 196, 92] : [255, 104, 72];
+}
 const HEAT_RGB = [255, 150, 62], COOL_RGB = [96, 172, 255];
 
 /* "20,8°" with a small decimal part, for the round markers */
@@ -4933,11 +5013,18 @@ Object.assign(GlassFloorplanCard.prototype, {
     else if (d === 'humidifier') { v = a.current_humidity ?? a.humidity ?? null; unit = '%'; }
     else v = a.current_temperature ?? a.temperature ?? null;
     v = v == null ? null : +v;
-    const html = v == null ? '–' : unit === '%' ? `${Math.round(v)}<small>%</small>` : tempHtml(v);
+    const air = d === 'sensor' && AIR_CLASSES[a.device_class], hs = e.hum && this._hass.states[e.hum], hv = hs && !unavailable(hs) ? num(hs) : null;
+    // whole degrees where there is little room for more (two lines, °F)
+    const deg = (x) => (x == null ? '–' : TEMP_F ? `${Math.round(x)}°` : `${fmt(x, 1)}°`);
+    const tgt = d === 'climate' && st?.state !== 'off' ? (a.temperature != null ? deg(+a.temperature) : a.target_temp_low != null ? `${Math.round(a.target_temp_low)}–${Math.round(a.target_temp_high)}` : '') : '';
+    const html = air ? `<b>${v == null ? '–' : v < 10 ? fmt(v, 1) : Math.round(v)}</b><em>${esc(air)}</em>`
+      : e.hum ? `<b>${deg(v)}</b><b class="hu">${hv == null ? '–' : `${Math.round(hv)}%`}</b>`
+      : d === 'climate' ? `<b>${deg(v)}</b>${tgt ? `<em>${tgt}</em>` : ''}`
+      : v == null ? '–' : unit === '%' ? `${Math.round(v)}<small>%</small>` : TEMP_F ? deg(v) : tempHtml(v);
     if (vt.innerHTML !== html) vt.innerHTML = html;
     el.classList.toggle('na', unavailable(st));
     if (d === 'sensor') {
-      el.style.setProperty('--c', (unit === '%' ? [120, 190, 255] : tempRgb(v)).join(','));
+      el.style.setProperty('--c', (air ? airRgb(a.device_class, v, a.unit_of_measurement) : unit === '%' ? [120, 190, 255] : tempRgb(v)).join(','));
       return;
     }
     const act = this._climAction(st), on = ['heating', 'preheating', 'cooling', 'drying', 'defrosting'].includes(act);
@@ -4947,12 +5034,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     el.classList.toggle('off', st?.state === 'off');
     el.style.setProperty('--c', c.join(','));
     el.style.setProperty('--cl', lighten(c, 0.45).join(','));
+    // the dial: 10 – 32 °C (50 – 90 °F) over three quarters of the circle
+    const [lo, hi] = TEMP_F ? [50, 90] : [10, 32], pos = (x) => clamp((x - lo) / (hi - lo), 0, 1) * 75, arc = (cls, from, len) => {
+      const c = el.querySelector(cls);
+      if (!c) return;
+      // an offset, not a gap first: a dash of length 0 would still draw its round cap
+      c.setAttribute('stroke-dasharray', `${len.toFixed(1)} 200`);
+      c.setAttribute('stroke-dashoffset', (-from).toFixed(1));
+      c.style.display = len ? '' : 'none';
+    };
+    const t1 = a.temperature ?? a.target_temp_low, t2 = a.temperature ?? a.target_temp_high, held = st?.state !== 'off' && t1 != null && t2 != null;
+    const p1 = held ? pos(+t1) : 0, p2 = held ? Math.max(pos(+t2), p1 + 3) : 0;
+    arc('.cs', p1, held ? p2 - p1 : 0);
+    arc('.cc', v == null ? 0 : pos(v), v == null ? 0 : 0.4);
     const badge = el.querySelector('.act');
     if (badge) { const ic = act === 'cooling' ? 'snowflake' : act === 'drying' ? 'drop' : 'flame'; if (badge.dataset.ic !== ic) { badge.dataset.ic = ic; badge.innerHTML = icon(ic); } }
   },
 
   _climTint() {
-    const c = this._climateOf(this._M.indoor.length ? this._M.indoor : this._M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const c = this._climateOf(this._M.indoor.length ? this._M.indoor : climIds(this._M.ents.filter((e) => e.kind === 'climate')));
     if (c.t == null) return ['40, 50, 60', '26, 30, 38'];
     const rgb = tempRgb(c.t), mix = (k) => rgb.map((v) => Math.round(v * k + 26 * (1 - k))).join(', ');
     return [mix(0.32), mix(0.16)];
@@ -4960,12 +5060,12 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* ---------------------------------------------------------------- Layer card: average inside, rooms as a heat strip */
   _climateGap(L, upd) {
-    const ents = this._ents(L, 'climate'), therms = ents.filter((e) => domainOf(e.entity) === 'climate');
+    const ents = this._ents(L, 'climate'), therms = ents.filter((e) => domainOf(e.entity) === 'climate'), canOff = therms.length && this._config.thermostat_off === true;
     const rooms = this._M.rooms.filter((r) => ents.some((e) => e.room === r.id));
     const v = mk('div', 'gv sub', `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
       <div class="gt"><b></b><span class="w"></span></div><div class="gs"></div>
       <div class="segs">${rooms.map((r) => `<i data-r="${esc(r.id)}"></i>`).join('')}</div>
-      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${therms.length ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
+      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${canOff ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
     const modes = v.querySelector('.modes');
     modes.addEventListener('click', () => (this._menuAnchor === modes && this._menu.classList.contains('open') ? this._closeMenu() : this._openModes(modes)));
     const off = v.querySelector('.off');
@@ -4974,7 +5074,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (on.length) this._call('climate', 'turn_off', { entity_id: on }).then(() => this._toast(t('thermostatsOff', on.length))).catch(() => {});
     });
     upd.push(() => {
-      const c = this._climateOf(ents.map((e) => e.entity));
+      const c = this._climateOf(climIds(ents));
       v.querySelector('.gt b').textContent = c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–';
       v.querySelector('.gt .w').textContent = c.h != null ? `${Math.round(c.h)} %` : '';
       const sts = therms.map((e) => this._hass.states[e.entity]);
@@ -5006,7 +5106,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (rest.length) {
       if (therms.length) w.append(this._secHead(t('sensors')));
       const rows = mk('div', 'srows');
-      rest.forEach((e) => rows.append(this._deviceRow(e.entity, upd, e)));
+      rest.forEach((e) => { rows.append(this._deviceRow(e.entity, upd, e)); if (e.hum) rows.append(this._deviceRow(e.hum, upd, { entity: e.hum, room: e.room })); });
       w.append(rows);
     }
     return w;
@@ -5093,7 +5193,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       w.querySelector('.tn2 span').textContent = unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, '');
       if (!drag && Date.now() - localAt > 2500) val = a.temperature != null ? +a.temperature : null;
       if (!drag) draw(val);
-      const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m)).slice(0, 4);
+      const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m) && (m !== 'off' || this._config.thermostat_off === true)).slice(0, 4);
       const key = modes.join();
       if (key !== modesKey) {
         modesKey = key;
@@ -5288,6 +5388,10 @@ Object.assign(GlassFloorplanCard.prototype, {
 });
 
 /* ================================================================== Any other entity: switches, sensors, locks, buttons … + own layers */
+/* a washer, dryer, dishwasher … tells what it does in a sensor: running unless it is off, waiting or done */
+const APPLIANCE_IDLE = ['off', 'power_off', 'poweroff', 'idle', 'initial', 'standby', 'sleep', 'ready', 'inactive', 'end', 'ended', 'finished', 'complete', 'completed', 'done', 'none', 'docked'];
+const applianceRuns = (st) => !unavailable(st) && num(st) == null && !isTime(st.state) && !APPLIANCE_IDLE.includes(String(st.state).toLowerCase());
+const APPLIANCE_ICONS = [[/dehumid/i, 'humid'], [/dryer|trockner/i, 'mdi:tumble-dryer'], [/dish|spül/i, 'mdi:dishwasher'], [/fridge|refrigerat|freezer|kühl/i, 'fridge'], [/washer|washing|wasch/i, 'washer'], [/coffee|kaffee/i, 'coffee'], [/bidet|toilet/i, 'toilet'], [/exhaust_fan|(^|[._])fan([._]|$)/i, 'fan']];
 Object.assign(GlassFloorplanCard.prototype, {
 
   /* switchable devices as tiles, everything else as rows */
@@ -5407,6 +5511,8 @@ Object.assign(GlassFloorplanCard.prototype, {
   _roomCustomLabel(k, L) {
     const ents = this._roomEnts(k, L);
     if (!ents.length) return '';
+    // electronics: how many are at work (the buttons glow), nothing where all are quiet
+    if (L.type === 'appliances') { const n = ents.filter((e) => this._works(e)).length; return n ? t('nOn', n) : ''; }
     const onN = ents.filter((e) => (e.kind === 'light' || TOGGLE_DOMAINS.includes(domainOf(e.entity))) && isOn(this._st(e.entity))).length;
     const alerts = ents.filter((e) => this._isAlert(e.entity));
     if (alerts.length === 1) return this._stateText(alerts[0].entity, this._hass.states[alerts[0].entity]);
@@ -5416,9 +5522,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (read && ents.length <= 2) return this._stateText(read.entity, this._hass.states[read.entity]);
     const cov = ents.filter((e) => e.kind === 'cover');
     if (cov.length) return this._roomCoverLabel(k, L);
-    const cl = this._climateOf(ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const cl = this._climateOf(climIds(ents.filter((e) => e.kind === 'climate')));
     if (cl.t != null) return `${fmt(cl.t, 1)}°`;
     return ents.some((e) => TOGGLE_DOMAINS.includes(domainOf(e.entity)) || e.kind === 'light') ? t('off') : '';
+  },
+
+  _works(e) {
+    const st = this._st(e.entity), d = domainOf(e.entity);
+    return e.kind === 'media' ? st?.state === 'playing' : d === 'sensor' ? applianceRuns(st) : isOn(st);
   },
 
   /* open windows / doors, unlocked locks, leaks … */
@@ -5471,7 +5582,7 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 
   _layerSummary(ents) {
-    const c = this._climateOf(ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const c = this._climateOf(climIds(ents.filter((e) => e.kind === 'climate')));
     const parts = [];
     if (c.t != null) parts.push(`${fmt(c.t, 1)}°`);
     const cov = ents.filter((e) => e.kind === 'cover');
@@ -6001,14 +6112,17 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
+    // (the weather panel does not shrink the plan: it comes after it, the page scrolls)
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
+    const wx = this._wxFit({ W: W - 2 * pad, phone: true });
     if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
-    const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
+    const wTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0)), gTop = wTop + (wx ? wx.h + 10 : 0);
+    if (wx) this._wxPlace(wx, { left: (W - wx.w) / 2, top: wTop });
     const H = Math.max(avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
@@ -8300,6 +8414,149 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 });
 
+/* ================================================================== Weather panel: now, today's high and low, the next days
+ * `weather_panel: true` (or a weather entity, or { entity, days }) – outside the drawn plan and shown with every layer: next to
+ * the plan or below it, wherever the plan stays larger (on a phone below). A tap opens the forecast pop-up. */
+const STYLES_W = `
+.wxpan { position: absolute; z-index: 7; box-sizing: border-box; padding: 14px 16px; border-radius: 22px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums;
+  background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .28); transition: opacity .3s ease, transform var(--sp-ms) var(--sp); }
+.wxpan.pressed { transform: scale(.985); }
+.wxpan .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+.wxpan .wn .wi { display: grid; font-size: 38px; }
+.wxpan .wn .wi .ic { stroke-width: 1.6; }
+.wxpan .wn > b { font-size: 40px; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
+.wxpan .wn .wt { min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--t2); }
+.wxpan .wn .wt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--t1); }
+.wxpan .wn .wt span { white-space: nowrap; }
+.wxpan .wd { min-width: 0; }
+.wxpan .wd > div { display: grid; align-items: center; font-size: 14px; font-weight: 600; }
+.wxpan .wd .ic { font-size: 22px; }
+.wxpan .wd .di { display: grid; justify-items: center; }
+.wxpan .wd small { font-size: 10px; font-weight: 600; line-height: 1; color: var(--t2); }
+.wxpan .wd .lo { color: var(--t2); font-weight: 500; }
+.wxpan .wd .bar { position: relative; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
+.wxpan .wd .bar i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, rgb(var(--c1)), rgb(var(--c2))); }
+/* next to the plan: a day per row */
+.wxpan.col .wd { margin-top: 10px; }
+.wxpan.col .wd > div { grid-template-columns: 46px 30px 30px minmax(0, 1fr) 30px; column-gap: 8px; height: 38px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.wxpan.col .wd .lo, .wxpan.col .wd .hi { text-align: right; }
+/* below the plan: a day per column */
+.wxpan.row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; align-items: center; }
+.wxpan.row .wd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.wxpan.row .wd > div { justify-items: center; align-content: start; row-gap: 3px; font-size: 13.5px; }
+.wxpan.row .wd .bar { display: none; }
+.wxpan.row .wd .hi { order: 1; }
+.wxpan.row .wd .lo { order: 2; }
+.wxpan.row.stack { display: block; }
+.wxpan.row.stack .wd { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.m .wxpan { padding: 11px 13px; border-radius: 18px; }
+.m .wxpan .wn .wi { font-size: 32px; }
+.m .wxpan .wn > b { font-size: 34px; }
+.lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 0 #fff, 0 10px 28px rgba(30, 40, 60, .12); }
+.lt .wxpan .wd .bar { background: rgba(0, 0, 0, .08); }
+.lt .wxpan.col .wd > div, .lt .wxpan.row.stack .wd { border-top-color: rgba(0, 0, 0, .08); }
+.root[data-type="departures"] .wxpan, .root[data-type="departures_map"] .wxpan { opacity: 0; pointer-events: none; }
+
+/* Environment: sensors are square tiles (temperature over humidity, or a value over its name), the thermostat a round dial */
+.dev.val.sens > .disc, .m .dev.val.sens > .disc { border-radius: 30%; }
+.dev.val.duo { --ls: calc(max(36px, calc(48 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val.duo { --ls: calc(max(33px, calc(48 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val.duo .vt, .m .dev.val.duo .vt, .dev.val.clim .vt, .m .dev.val.clim .vt { display: grid; justify-items: center; line-height: 1.12; font-size: calc(var(--ls) * .32); letter-spacing: -.02em; }
+.dev.val.duo .vt b { font-weight: 700; }
+.dev.val.duo .vt .hu { color: rgb(126, 190, 255); }
+.dev.val .vt em { font-style: normal; font-size: .72em; font-weight: 600; letter-spacing: 0; opacity: .72; }
+.lt .dev.val.duo .vt .hu { color: rgb(20, 98, 190); }
+.dev.val.clim { --ls: calc(max(46px, calc(62 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.val.clim { --ls: calc(max(42px, calc(62 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.dev.val.clim .vt, .m .dev.val.clim .vt { font-size: calc(var(--ls) * .29); }
+.dev.val.clim > .disc, .dev.val.clim.on > .disc { background: linear-gradient(160deg, #3a3c46, #1b1c22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 6px 18px rgba(0, 0, 0, .4); }
+.dev.val.clim .vt, .dev.val.clim.on .vt, .lt .dev.val.clim .vt { color: #fff; }
+.lt .dev.val.clim > .disc, .lt .dev.val.clim.on > .disc { background: linear-gradient(160deg, #3a3c46, #1b1c22); box-shadow: 0 5px 16px rgba(30, 40, 60, .34); }
+.dev .cdial { position: absolute; left: 3%; top: 3%; width: 94%; height: 94%; transform: rotate(135deg); pointer-events: none; }
+.dev .cdial circle { fill: none; stroke-width: 2.6; stroke-linecap: round; }
+.dev .cdial .ct { stroke: rgba(255, 255, 255, .2); }
+.dev .cdial .cs { stroke: rgb(var(--c)); }
+.dev .cdial .cc { stroke: #fff; stroke-width: 4; }
+.dev.val.clim .act { right: 50%; bottom: -8%; transform: translateX(50%) scale(.4); width: 32%; height: 32%; }
+.dev.val.clim.on .act { transform: translateX(50%); }
+.dev.val.sens:not(.duo) .vt, .m .dev.val.sens:not(.duo) .vt { font-size: calc(var(--ls) * .37); }
+/* leak sensors: small, quiet until there is water */
+.dev.leak { --ls: calc(max(24px, calc(34 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.m .dev.leak { --ls: calc(max(21px, calc(34 * var(--u) * var(--mk, 1))) * var(--mz, 1)); }
+.lt .dev.leak.on > .disc { background: rgb(255, 92, 70); }
+.dev.leak.on > .disc { animation: leak 1.1s ease-in-out infinite; }
+@keyframes leak { 50% { box-shadow: 0 0 0 calc(var(--ls) * .3) rgba(255, 92, 70, .35); } }
+@media (prefers-reduced-motion: reduce) { .dev.leak.on > .disc { animation: none; } }
+`;
+
+Object.assign(GlassFloorplanCard.prototype, {
+  _wxPanelHtml() {
+    return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><div class="wn"><span class="wi"></span><b></b><div class="wt"><b></b><span></span></div></div><div class="wd"></div></div>`;
+  },
+  _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
+
+  /* the coming days, today first (a forecast may still begin with yesterday) */
+  _wxDays() {
+    const d0 = new Date();
+    d0.setHours(0, 0, 0, 0);
+    return (this._fc.daily || []).filter((d) => new Date(d.datetime) >= d0 && d.temperature != null).slice(0, this._M.wxPanel?.days || 7);
+  },
+
+  _updWxPanel() {
+    const el = this._wxEl, w = this._hass?.states?.[this._M?.weather];
+    if (!el) return;
+    const days = this._wxDays(), now = w && !unavailable(w) ? num({ state: w.attributes.temperature }) : null;
+    const key = JSON.stringify([w?.state, now, days, LANG, this._wxIcon(w?.state)]);
+    if (el.dataset.k === key) return;
+    el.dataset.k = key;
+    const $ = (s) => el.querySelector(s), deg = (v) => `${Math.round(v)}°`;
+    $('.wi').innerHTML = icon(this._wxIcon(w?.state));
+    $('.wn > b').textContent = now != null ? deg(now) : '–';
+    $('.wt b').textContent = !w || unavailable(w) ? t('offline') : tf(`wx_${w.state}`, w.state);
+    // today's high and low; the temperature now may already be past the forecast
+    const td = days[0] && new Date(days[0].datetime).toDateString() === new Date().toDateString() ? days[0] : null;
+    const span = days.map((d) => ({ d, lo: +(d.templow ?? d.temperature), hi: +d.temperature }));
+    if (td && now != null) { span[0].lo = Math.min(span[0].lo, now); span[0].hi = Math.max(span[0].hi, now); }
+    $('.wt span').textContent = td ? `${t('wxHigh')} ${deg(span[0].hi)} · ${t('wxLow')} ${deg(span[0].lo)}` : days.length ? '' : t('loadingForecast');
+    const lo = Math.min(...span.map((x) => x.lo)), hi = Math.max(...span.map((x) => x.hi)), all = hi - lo || 1;
+    const degF = w?.attributes?.temperature_unit ? w.attributes.temperature_unit === '°F' : TEMP_F;
+    $('.wd').innerHTML = span.map(({ d, lo: l, hi: h }) => {
+      const name = d === td ? t('today') : new Date(d.datetime).toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', '');
+      const pp = d.precipitation_probability >= 20 ? `<small>${Math.round(d.precipitation_probability)}%</small>` : '';
+      return `<div><span>${esc(name)}</span><span class="di">${icon(this._wxIcon(d.condition, 12))}${pp}</span><span class="lo">${deg(l)}</span>`
+        + `<span class="bar"><i style="left:${(((l - lo) / all) * 100).toFixed(1)}%;right:${(((hi - h) / all) * 100).toFixed(1)}%;--c1:${outRgb(l, degF).join(',')};--c2:${outRgb(h, degF).join(',')}"></i></span><span class="hi">${deg(h)}</span></div>`;
+    }).join('');
+    // the forecast came later than the plan: make room for it
+    if (this._wxH != null && Math.abs(el.offsetHeight - this._wxH) > 1) this._layout();
+  },
+
+  /* its height at a width, laid out as a column or a row */
+  _wxMeasure(col, w) {
+    const el = this._wxEl;
+    el.classList.toggle('col', col);
+    el.classList.toggle('row', !col);
+    el.classList.toggle('stack', !col && w < 560);
+    el.style.width = `${w}px`;
+    return el.offsetHeight;
+  },
+  /* How much room the panel takes. W × H: what there is for plan and panel (H = 0: as high as needed), extra: the width of the tiles
+   * beside the plan, pu: the plan's scale without the panel → the scale with it and what it adds to width / height. */
+  _wxFit({ W, H = 0, extra = 0, S, pu, phone }) {
+    if (!this._wxEl) return null;
+    const gap = 16, rw = Math.min(W, 760);
+    if (phone) return { w: rw, h: this._wxMeasure(false, rw), gap };
+    const cw = clamp(Math.round(W * 0.22), 230, 310), ch = this._wxMeasure(true, cw), rh = this._wxMeasure(false, rw);
+    const fit = (dw, dh) => Math.min(pu, (W - extra - dw) / S.w, H ? (H - dh) / S.h : Infinity);
+    const pc = fit(cw + gap, 0), pr = fit(0, rh + gap);
+    const col = H ? pc >= pr && ch <= H : W >= 1000;
+    return col ? { col, w: cw, h: ch, gap, pu: pc, addW: cw + gap, minH: ch } : { col, w: rw, h: rh, gap, pu: pr, addH: rh + gap };
+  },
+  _wxPlace(wx, { left, top }) {
+    this._wxH = this._wxMeasure(!!wx.col, wx.w);
+    Object.assign(this._wxEl.style, { left: `${left.toFixed(1)}px`, top: `${top.toFixed(1)}px` });
+  },
+});
+
 /* ================================================================== Floor plan editor: styles (same glass language as the card) */
 const EDITOR_STYLES = `
 dialog.ed { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #08090c; color: var(--t1); overflow: hidden; }
@@ -8687,7 +8944,7 @@ const OPEN_KINDS = { window: { key: 'windows', len: 100 }, door: { key: 'doors',
 const NO_DEVICE_DOMAINS = ['sun', 'zone', 'person', 'update', 'tts', 'stt', 'conversation', 'todo', 'weather', 'tag', 'device_tracker', 'image', 'notify', 'ai_task', 'wake_word', 'assist_satellite', 'calendar', 'event', 'persistent_notification', 'group', 'counter', 'timer', 'schedule', 'input_text', 'input_datetime', 'date', 'time', 'datetime', 'text'];
 const LAYER_FILTER = {
   light: (d) => d === 'light',
-  climate: (d, dc) => ['climate', 'water_heater', 'humidifier'].includes(d) || (d === 'sensor' && ['temperature', 'humidity'].includes(dc)),
+  climate: (d, dc) => ['climate', 'water_heater'].includes(d) || (d === 'sensor' && CLIMATE_CLASSES.includes(dc)) || (d === 'binary_sensor' && dc === 'moisture'),
   cover: (d) => d === 'cover',
   vacuum: (d) => d === 'vacuum',
   // the picker lists everything; the layer takes what fits by its kind, the rest as its extra devices
@@ -9664,7 +9921,7 @@ class GfcEditor extends HTMLElement {
     const chose = !!this._choose;
     this._choose = null;
     if (s?.t === 'ent') {
-      const e = this._c.entities[s.i], st = this._hs()?.states?.[e.entity], kind = kindOf(e.entity, st);
+      const e = this._c.entities[s.i], st = this._hs()?.states?.[e.entity], kind = kindFor(e, st);
       const cur = this._layerDef(this._layerSel);
       if (!cur || !this._inLayerDef(cur, e.entity, kind)) this._layerSel = this._layersFor(e.entity, kind)[0] || this._layerSel;
     }
@@ -9928,9 +10185,9 @@ class GfcEditor extends HTMLElement {
     const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
     this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
   }
-  /* a light taken off the plan stays away: the card would add it again by itself */
+  /* a light or shade taken off the plan stays away: the card would add it again by itself */
   _autoOff(ids) {
-    const c = this._c, l = ids.filter((id) => domainOf(id) === 'light');
+    const c = this._c, l = ids.filter((id) => ['light', 'cover'].includes(domainOf(id)));
     if (l.length) c.auto_lights_off = [...new Set([...(c.auto_lights_off || []), ...l])];
   }
   _deleteSel() {
@@ -10137,7 +10394,7 @@ class GfcEditor extends HTMLElement {
 
   /* ---------------------------------------------------------------- devices */
   /* placed devices with their kind (for the extra devices of built-in layers) */
-  _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindOf(e.entity, h.states?.[e.entity]) })); }
+  _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindFor(e, h.states?.[e.entity]) })); }
   _layerIdOf(l, i) { return builtinType(l) || String(l.id || `layer_${slug(l.name) || i + 1}`); }
   _layerDefs() {
     const list = this._c.layers?.length ? this._c.layers : (this._model()?.layers || []).map((L) => L.id), ek = this._entKinds();
@@ -10495,7 +10752,7 @@ function guessLampIcon(eid, st) {
 }
 
 /* ================================================================== Floor plan editor: inspector panels */
-const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
+const SHOW_LABEL = { light: 'layer_light', media: 'ed_kind_media', appliance: 'layer_appliances', leak: 'leaks', security: 'layer_security', door: 'frontDoor', climate: 'layer_climate', cover: 'layer_cover' };
 const LAYER_ICONS = ['bulb', 'thermo', 'blinds', 'robot', 'moon', 'shield', 'sparkle', 'home', 'sofa', 'plug', 'fan', 'leaf', 'flame', 'drop', 'bolt', 'tv', 'lock', 'bell'];
 
 Object.assign(GfcEditor.prototype, {
@@ -11298,7 +11555,7 @@ Object.assign(GfcEditor.prototype, {
   },
 
   _pEnt(I) {
-    const e = this._selObj(), h = this._hs() || {}, st = h.states?.[e.entity], kind = kindOf(e.entity, st);
+    const e = this._selObj(), h = this._hs() || {}, st = h.states?.[e.entity], kind = kindFor(e, st);
     const M = this._model(), room = M?.byRoom?.[M.roomAt(e.at)];
     I.append(this._el(`<h2>${esc(e.name || this._fname(e.entity))}</h2><p class="lead" style="margin:2px 0 0">${esc(e.entity)}${room ? ` · ${esc(room.name)}` : ''}</p>`));
     if (!st) I.append(this._el(esc(t('ed_missingEntity')), 'eempty'));
@@ -11582,6 +11839,9 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(t('ed_lightScenes'), this._tglEl(c.light_scenes !== false, (v) => this._change(() => set('light_scenes', v, true))), true));
     I.append(this._el(`<p class="small">${esc(t('ed_lightScenesHelp'))}</p>`));
     I.append(this._fieldEl(t('ed_weather'), this._drop([['', t('ed_auto')], ['__off', t('ed_none')], ...this._entityOptions((id) => domainOf(id) === 'weather').slice(0)], c.weather === false ? '__off' : c.weather || '', (v) => { if (v === '__off') c.weather = false; else set('weather', v, ''); })));
+    I.append(this._fieldEl(t('ed_wxPanel'), this._tglEl(!!c.weather_panel, (v) => this._change(() => set('weather_panel', v, false))), true));
+    I.append(this._el(`<p class="small">${esc(t('ed_wxPanelHelp'))}</p>`));
+    I.append(this._fieldEl(t('ed_thermOff'), this._tglEl(c.thermostat_off === true, (v) => this._change(() => set('thermostat_off', v, false))), true));
     I.append(this._fieldEl(t('ed_layout'), this._segEl([['auto', t('ed_auto')], ['desktop', t('ed_prev_laptop')], ['mobile', t('ed_prev_phone')]], c.layout || 'auto', (v) => this._change(() => set('layout', v, 'auto')))));
     I.append(this._el(`<p class="small">${esc(t('ed_layout_help'))}</p>`));
     const rot = String(c.mobile?.rotate ?? 'auto');
@@ -11898,7 +12158,7 @@ Object.assign(STR.en, {
   ed_inLayers: 'In own layers', ed_viaKind: 'Shown through the layer’s categories', ed_removeFromPlan: 'Remove from plan', ed_outside: 'This marker is outside of all rooms.',
   ed_layerName: 'Layer', ed_layers_lead: 'The symbols next to the plan. Built-in layers show one category – own layers combine categories and any devices.',
   ed_up: 'Up', ed_down: 'Down', ed_edit: 'Edit', ed_layers_help: 'Order = order of the symbols. A layer only appears when it has something to show.',
-  ed_layerDesc_light: 'Lights, front door', ed_layerDesc_climate: 'Thermostats, temperatures', ed_layerDesc_cover: 'Shutters, blinds', ed_layerDesc_vacuum: 'Roborock vacuum', ed_layerDesc_departures: 'Next trains and buses', ed_layerDesc_departures_map: 'Buses and trains on a live map',
+  ed_layerDesc_light: 'Lights, front door', ed_layerDesc_climate: 'Thermostats, temperature, humidity, air, leaks', ed_layerDesc_cover: 'Shutters, blinds', ed_layerDesc_vacuum: 'Roborock vacuum', ed_layerDesc_departures: 'Next trains and buses', ed_layerDesc_departures_map: 'Buses and trains on a live map',
   ed_layerEmpty: 'Nothing chosen yet', ed_layerShows: 'Shows all', ed_layerShowsHelp: 'Pick whole categories – plus any single devices below.',
   ed_layerDevices: (n) => `More devices (${n})`, ed_addDevices: 'Add devices', ed_kind_media: 'Media',
   ed_tiles_lead: 'Weather, inside climate, front door, the layer card and the layer bar arrange themselves in free corners of your plan. Drag them to put them elsewhere – the phone has places of its own.',
@@ -13638,6 +13898,7 @@ Object.assign(GfcEditor.prototype, {
 
 Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
+  ed_wxPanel: 'Weather beside the plan', ed_wxPanelHelp: 'Now, today’s high and low and the next 7 days, next to or below the plan in every layer.', ed_thermOff: 'Offer “Off” for thermostats',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
@@ -13647,6 +13908,7 @@ Object.assign(STR.en, {
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
+  ed_wxPanel: 'Wetter neben dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute und die nächsten 7 Tage, neben oder unter dem Plan in jeder Ebene.', ed_thermOff: '„Aus“ für Thermostate anbieten',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',

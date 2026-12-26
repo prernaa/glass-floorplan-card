@@ -55,11 +55,23 @@ const lighten = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
 
 /* Room temperature → colour (cold blue · comfortable mint · warm amber · hot red) */
 const TEMP_STOPS = [[15, [86, 150, 255]], [18.5, [96, 200, 250]], [21, [122, 222, 178]], [23.5, [255, 196, 92]], [27, [255, 104, 72]]];
+let TEMP_F = false; // Home Assistant shows °F (set with the language): the stops above are °C
 function tempRgb(v) {
   if (v == null) return [150, 156, 170];
+  if (TEMP_F) v = (v - 32) / 1.8;
   let i = 0;
   while (i < TEMP_STOPS.length - 2 && v > TEMP_STOPS[i + 1][0]) i++;
   const [a, c1] = TEMP_STOPS[i], [b, c2] = TEMP_STOPS[i + 1];
+  return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
+}
+
+/* the same for a day outside, over a wider range */
+const OUT_STOPS = [[-10, [110, 130, 255]], [0, [86, 170, 255]], [10, [96, 205, 200]], [18, [150, 215, 110]], [25, [255, 190, 80]], [32, [255, 104, 72]]];
+function outRgb(v, f) {
+  if (f) v = (v - 32) / 1.8;
+  let i = 0;
+  while (i < OUT_STOPS.length - 2 && v > OUT_STOPS[i + 1][0]) i++;
+  const [a, c1] = OUT_STOPS[i], [b, c2] = OUT_STOPS[i + 1];
   return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
 }
 

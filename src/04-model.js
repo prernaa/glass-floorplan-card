@@ -33,19 +33,26 @@ const FURN_KINDS = {
 /* Built-in layers: which kinds of placed devices they show */
 const LAYER_TYPES = {
   light: { icon: 'bulb', kinds: ['light'] },
-  climate: { icon: 'thermo', kinds: ['climate'] },
+  /* thermostats, temperature with humidity, air quality (CO2, radon …), leak sensors */
+  climate: { icon: 'thermo', kinds: ['climate', 'leak'] },
   cover: { icon: 'blinds', kinds: ['cover'] },
   vacuum: { icon: 'robot', kinds: ['vacuum'] },
   /* TV, speakers, fridge, dishwasher, washer, smart plugs … */
   appliances: { icon: 'plug', kinds: ['media', 'appliance'] },
   /* door and window contacts, locks, the alarm, leak / smoke / motion sensors, cameras, the front door opener */
-  security: { icon: 'shield', kinds: ['security', 'door'] },
+  security: { icon: 'shield', kinds: ['security', 'leak', 'door'] },
   departures: { icon: 'train', kinds: [] },
   departures_map: { icon: 'map', kinds: [] },
 };
 /* layers that are a view of their own instead of the plan (the departures as a board and on a map) */
 const VIEW_TYPES = ['departures', 'departures_map'];
-const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'door', 'climate', 'cover'];
+const SHOW_KINDS = ['light', 'media', 'appliance', 'security', 'leak', 'door', 'climate', 'cover'];
+/* what `kind:` of a device may say, where its own kind does not fit (a fridge's door sensor as the fridge) */
+const DEVICE_KINDS = ['media', 'appliance', 'security', 'leak', 'climate', 'cover'];
+const kindFor = (e, st) => (DEVICE_KINDS.includes(e?.kind) ? e.kind : kindOf(e?.entity, st));
+/* air quality next to temperature and humidity: device class → what is written under the value */
+const AIR_CLASSES = { carbon_dioxide: 'CO₂', radon: 'Radon', pm1: 'PM1', pm25: 'PM2.5', pm10: 'PM10', volatile_organic_compounds: 'VOC', volatile_organic_compounds_parts: 'VOC', aqi: 'AQI' };
+const CLIMATE_CLASSES = ['temperature', 'humidity', ...Object.keys(AIR_CLASSES)];
 /* A built-in layer in the configuration: 'light', or { type: 'light', entities: [...] } with extra devices of any kind */
 const builtinType = (l) => (typeof l === 'string' ? (LAYER_TYPES[l] ? l : null) : l && LAYER_TYPES[l.type] && !l.show ? l.type : null);
 /* the extra devices of a built-in layer (TVs have their own layer now: appliances) */
@@ -55,20 +62,34 @@ function layerExtras(l) {
 /* the built-in layer a kind of device belongs to */
 const layerOfKind = (k) => Object.keys(LAYER_TYPES).find((ty) => LAYER_TYPES[ty].kinds.includes(k)) || null;
 const SECURITY_CLASSES = ['door', 'window', 'garage_door', 'opening', 'moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 'tamper', 'motion', 'occupancy', 'presence', 'vibration', 'lock', 'sound'];
-const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
+const APPLIANCE_WORDS = /wash|dryer|dish|spül|fridge|refrigerat|freezer|kühl|oven|ofen|microwave|coffee|kaffee|kettle|printer|drucker|dehumid|purifier|appliance/i;
 
 function kindOf(eid, st) {
   const d = domainOf(eid), dc = st?.attributes?.device_class;
   if (d === 'light') return 'light';
   if (d === 'media_player') return 'media';
-  if (d === 'climate' || d === 'water_heater' || d === 'humidifier') return 'climate';
-  if (d === 'sensor' && (dc === 'temperature' || dc === 'humidity')) return 'climate';
+  if (d === 'climate' || d === 'water_heater') return 'climate';
+  if (d === 'humidifier') return 'appliance';
+  if (d === 'sensor' && CLIMATE_CLASSES.includes(dc)) return 'climate';
   if (d === 'cover') return 'cover';
   if (['lock', 'alarm_control_panel', 'siren', 'camera', 'valve'].includes(d)) return 'security';
+  if (d === 'binary_sensor' && dc === 'moisture') return 'leak';
   if (d === 'binary_sensor' && SECURITY_CLASSES.includes(dc)) return 'security';
   if (['switch', 'fan', 'remote', 'select', 'button', 'binary_sensor', 'sensor'].includes(d) && APPLIANCE_WORDS.test(`${eid} ${st?.attributes?.friendly_name || ''}`)) return 'appliance';
   if (d === 'switch' && ['outlet', 'switch'].includes(dc)) return 'appliance';
   return 'other';
+}
+
+/* The humidity shown with a temperature sensor: `humidity:` of the device, else the humidity sensor of the same Home Assistant
+ * device (not its averages, highs and lows). false = none */
+function humidityFor(e, hass, placed) {
+  if (e.humidity === false || domainOf(e.entity) !== 'sensor') return null;
+  const S = hass?.states || {}, E = hass?.entities || {}, dc = (id) => S[id]?.attributes?.device_class;
+  if (e.humidity) return e.humidity;
+  const dev = E[e.entity]?.device_id;
+  if (!dev || dc(e.entity) !== 'temperature') return null;
+  return Object.keys(E).filter((id) => E[id].device_id === dev && domainOf(id) === 'sensor' && dc(id) === 'humidity' && !E[id].hidden && !placed.has(id)
+    && !/(^|_)(avg|average|mean|high|low|min|max)(_|$)/.test(id)).sort((a, b) => a.length - b.length)[0] || null;
 }
 
 /* Window and door contacts: a binary sensor of a window / door, or a sensor that says open / tilted / closed (window handles) */
@@ -151,6 +172,7 @@ function normEntity(e) {
   return {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
+    kind: e.kind, humidity: e.humidity === false ? false : typeof e.humidity === 'string' ? e.humidity : null,
     plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
@@ -394,9 +416,17 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     entrance: normSeg(cfg.entrance),
     scale: +cfg.scale > 0 ? +cfg.scale : 1,
   };
-  for (const e of ents) e.kind = kindOf(e.entity, st(e.entity));
+  for (const e of ents) e.kind = kindFor(e, st(e.entity));
+  const placed = new Set(ents.map((e) => e.entity));
+  for (const e of ents) e.hum = e.kind === 'climate' ? humidityFor(e, hass, placed) : null;
   // weather + indoor sensors (auto-detected unless switched off)
   M.weather = cfg.weather === false ? null : cfg.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) || null;
+
+  // the weather panel beside the plan: `weather_panel: true` or a weather entity
+  const wp = cfg.weather_panel, wpe = wp ? (typeof wp === 'string' ? wp : typeof wp === 'object' && wp.entity) || M.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) : null;
+  M.wxTile = !!M.weather;
+  M.wxPanel = wpe ? { days: clamp(Math.round(+wp.days || 7), 1, 10) } : null;
+  if (wpe) M.weather = wpe;
 
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'
   const own = bboxOf(rooms.map((r) => r.r));
@@ -446,7 +476,7 @@ function finishModel(M, hass, mobile) {
 
   // indoor climate: configured sensors, else every placed temperature / humidity source
   const ic = M.cfg.indoor;
-  M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity);
+  M.indoor = ic === false ? [] : Array.isArray(ic) && ic.length ? ic : climIds(M.ents.filter((e) => e.kind === 'climate'));
   M.layers = buildLayers(M);
   M.widgets = placeWidgets(M, mobile);
   const all = [B, ...['card', 'weather', 'indoor', 'door', 'bar', ...M.tiles.map((x) => x.id)].map((k) => M.widgets[k]).filter(Boolean)];
@@ -461,7 +491,7 @@ function buildLayers(M) {
   if (!Array.isArray(list) || !list.length) {
     list = [];
     if (M.ents.some((e) => e.kind === 'light')) list.push('light');
-    if (M.ents.some((e) => e.kind === 'climate')) list.push('climate');
+    if (M.ents.some((e) => e.kind === 'climate' || e.kind === 'leak')) list.push('climate');
     if (M.ents.some((e) => e.kind === 'cover')) list.push('cover');
     if (M.vac) list.push('vacuum');
     if (M.ents.some((e) => e.kind === 'media' || e.kind === 'appliance')) list.push('appliances');
@@ -490,6 +520,8 @@ function buildLayers(M) {
   if (!out.length) out.push({ id: 'light', type: 'light', name: null, icon: 'bulb', kinds: new Set(LAYER_TYPES.light.kinds), ents: new Set() });
   return out;
 }
+/* the entities behind climate devices on the plan: each with the humidity shown with it */
+const climIds = (ents) => ents.flatMap((e) => (e.hum ? [e.entity, e.hum] : [e.entity]));
 const inLayer = (L, e) => !!L && (L.kinds.has(e.kind) || L.ents.has(e.entity) || (!!e.members && L.ents.has(e.members[0])));
 
 /* ---------------------------------------------------------------- Window and door contacts
@@ -509,7 +541,7 @@ function assignOpenings(M, hass) {
   M.openings = ops;
   for (const e of M.ents) {
     e.win = null;
-    if (e.opening === false || e.kind === 'light' || e.kind === 'media') continue;
+    if (e.opening === false || ['light', 'media', 'appliance'].includes(e.kind)) continue;
     const st = hass?.states?.[e.entity];
     if (e.opening !== true && !openingSensor(e.entity, st)) continue;
     const p = e.at || (M.byRoom[e.room] && center(M.byRoom[e.room].r));
@@ -543,7 +575,7 @@ function placeWidgets(M, mobile) {
   // unless they are put into the plan; the bar stands upright on a laptop and lies on a phone unless told otherwise
   M.wopt = { size: CARD_SIZES.includes(oc.size) ? oc.size : 'normal', barH: mobile ? ob.direction !== 'vertical' : ob.direction === 'horizontal' };
   const out = { card: null, weather: null, indoor: null, door: null, bar: null, side: null };
-  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.weather : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
+  const tiles = ['weather', 'indoor', 'door'].filter((k) => (k === 'weather' ? M.wxTile : k === 'indoor' ? M.indoor.length : M.door) && !opt(k).off)
     .concat(M.tiles.map((x) => x.id));
   const size = Object.fromEntries(M.tiles.map((x) => [x.id, x.size]));
   const tw = (k) => size[k]?.[0] || 1;

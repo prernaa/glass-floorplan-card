@@ -1,6 +1,13 @@
 /* ================================================================== Climate layer: room temperatures, thermostats, dial */
 const HVAC_ICON = { off: 'power', heat: 'flame', cool: 'snowflake', heat_cool: 'thermo', auto: 'autoMode', dry: 'drop', fan_only: 'fan' };
 const HVAC_ORDER = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'];
+/* a thermostat's dial around its reading: the scale and, in color, the part it holds the room at */
+const CLIM_DIAL = '<svg class="cdial" viewBox="0 0 40 40" aria-hidden="true"><circle class="ct" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="75 100"/><circle class="cs" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="0 100"/><circle class="cc" cx="20" cy="20" r="18" pathLength="100" stroke-dasharray="0 100"/></svg>';
+/* good / so-so / bad from these values on (CO2: ppm, radon: pCi/L or Bq/m³, particles: µg/m³) */
+function airRgb(dc, v, unit) {
+  const lim = { carbon_dioxide: [1000, 1500], radon: /bq/i.test(unit || '') ? [74, 148] : [2, 4], pm1: [12, 35], pm25: [12, 35], pm10: [45, 100], aqi: [50, 100] }[dc];
+  return v == null || !lim ? [150, 190, 220] : v < lim[0] ? [110, 214, 150] : v < lim[1] ? [255, 196, 92] : [255, 104, 72];
+}
 const HEAT_RGB = [255, 150, 62], COOL_RGB = [96, 172, 255];
 
 /* "20,8°" with a small decimal part, for the round markers */
@@ -42,11 +49,18 @@ Object.assign(GlassFloorplanCard.prototype, {
     else if (d === 'humidifier') { v = a.current_humidity ?? a.humidity ?? null; unit = '%'; }
     else v = a.current_temperature ?? a.temperature ?? null;
     v = v == null ? null : +v;
-    const html = v == null ? '–' : unit === '%' ? `${Math.round(v)}<small>%</small>` : tempHtml(v);
+    const air = d === 'sensor' && AIR_CLASSES[a.device_class], hs = e.hum && this._hass.states[e.hum], hv = hs && !unavailable(hs) ? num(hs) : null;
+    // whole degrees where there is little room for more (two lines, °F)
+    const deg = (x) => (x == null ? '–' : TEMP_F ? `${Math.round(x)}°` : `${fmt(x, 1)}°`);
+    const tgt = d === 'climate' && st?.state !== 'off' ? (a.temperature != null ? deg(+a.temperature) : a.target_temp_low != null ? `${Math.round(a.target_temp_low)}–${Math.round(a.target_temp_high)}` : '') : '';
+    const html = air ? `<b>${v == null ? '–' : v < 10 ? fmt(v, 1) : Math.round(v)}</b><em>${esc(air)}</em>`
+      : e.hum ? `<b>${deg(v)}</b><b class="hu">${hv == null ? '–' : `${Math.round(hv)}%`}</b>`
+      : d === 'climate' ? `<b>${deg(v)}</b>${tgt ? `<em>${tgt}</em>` : ''}`
+      : v == null ? '–' : unit === '%' ? `${Math.round(v)}<small>%</small>` : TEMP_F ? deg(v) : tempHtml(v);
     if (vt.innerHTML !== html) vt.innerHTML = html;
     el.classList.toggle('na', unavailable(st));
     if (d === 'sensor') {
-      el.style.setProperty('--c', (unit === '%' ? [120, 190, 255] : tempRgb(v)).join(','));
+      el.style.setProperty('--c', (air ? airRgb(a.device_class, v, a.unit_of_measurement) : unit === '%' ? [120, 190, 255] : tempRgb(v)).join(','));
       return;
     }
     const act = this._climAction(st), on = ['heating', 'preheating', 'cooling', 'drying', 'defrosting'].includes(act);
@@ -56,12 +70,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     el.classList.toggle('off', st?.state === 'off');
     el.style.setProperty('--c', c.join(','));
     el.style.setProperty('--cl', lighten(c, 0.45).join(','));
+    // the dial: 10 – 32 °C (50 – 90 °F) over three quarters of the circle
+    const [lo, hi] = TEMP_F ? [50, 90] : [10, 32], pos = (x) => clamp((x - lo) / (hi - lo), 0, 1) * 75, arc = (cls, from, len) => {
+      const c = el.querySelector(cls);
+      if (!c) return;
+      // an offset, not a gap first: a dash of length 0 would still draw its round cap
+      c.setAttribute('stroke-dasharray', `${len.toFixed(1)} 200`);
+      c.setAttribute('stroke-dashoffset', (-from).toFixed(1));
+      c.style.display = len ? '' : 'none';
+    };
+    const t1 = a.temperature ?? a.target_temp_low, t2 = a.temperature ?? a.target_temp_high, held = st?.state !== 'off' && t1 != null && t2 != null;
+    const p1 = held ? pos(+t1) : 0, p2 = held ? Math.max(pos(+t2), p1 + 3) : 0;
+    arc('.cs', p1, held ? p2 - p1 : 0);
+    arc('.cc', v == null ? 0 : pos(v), v == null ? 0 : 0.4);
     const badge = el.querySelector('.act');
     if (badge) { const ic = act === 'cooling' ? 'snowflake' : act === 'drying' ? 'drop' : 'flame'; if (badge.dataset.ic !== ic) { badge.dataset.ic = ic; badge.innerHTML = icon(ic); } }
   },
 
   _climTint() {
-    const c = this._climateOf(this._M.indoor.length ? this._M.indoor : this._M.ents.filter((e) => e.kind === 'climate').map((e) => e.entity));
+    const c = this._climateOf(this._M.indoor.length ? this._M.indoor : climIds(this._M.ents.filter((e) => e.kind === 'climate')));
     if (c.t == null) return ['40, 50, 60', '26, 30, 38'];
     const rgb = tempRgb(c.t), mix = (k) => rgb.map((v) => Math.round(v * k + 26 * (1 - k))).join(', ');
     return [mix(0.32), mix(0.16)];
@@ -69,12 +96,12 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* ---------------------------------------------------------------- Layer card: average inside, rooms as a heat strip */
   _climateGap(L, upd) {
-    const ents = this._ents(L, 'climate'), therms = ents.filter((e) => domainOf(e.entity) === 'climate');
+    const ents = this._ents(L, 'climate'), therms = ents.filter((e) => domainOf(e.entity) === 'climate'), canOff = therms.length && this._config.thermostat_off === true;
     const rooms = this._M.rooms.filter((r) => ents.some((e) => e.room === r.id));
     const v = mk('div', 'gv sub', `<div class="gk"><span>${esc(this._layerName(L))}</span></div>
       <div class="gt"><b></b><span class="w"></span></div><div class="gs"></div>
       <div class="segs">${rooms.map((r) => `<i data-r="${esc(r.id)}"></i>`).join('')}</div>
-      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${therms.length ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
+      <div class="gbtns"><button class="gbtn glass modes" aria-haspopup="menu">${icon('sparkle')}<span>${esc(t('modes'))}</span>${icon('chevU', 'sm')}</button>${canOff ? `<button class="gbtn white off">${icon('power')}<span>${esc(t('allOff'))}</span></button>` : ''}</div>`);
     const modes = v.querySelector('.modes');
     modes.addEventListener('click', () => (this._menuAnchor === modes && this._menu.classList.contains('open') ? this._closeMenu() : this._openModes(modes)));
     const off = v.querySelector('.off');
@@ -83,7 +110,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       if (on.length) this._call('climate', 'turn_off', { entity_id: on }).then(() => this._toast(t('thermostatsOff', on.length))).catch(() => {});
     });
     upd.push(() => {
-      const c = this._climateOf(ents.map((e) => e.entity));
+      const c = this._climateOf(climIds(ents));
       v.querySelector('.gt b').textContent = c.t != null ? `${c.n > 1 ? 'Ø ' : ''}${fmt(c.t, 1)}°` : '–';
       v.querySelector('.gt .w').textContent = c.h != null ? `${Math.round(c.h)} %` : '';
       const sts = therms.map((e) => this._hass.states[e.entity]);
@@ -115,7 +142,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (rest.length) {
       if (therms.length) w.append(this._secHead(t('sensors')));
       const rows = mk('div', 'srows');
-      rest.forEach((e) => rows.append(this._deviceRow(e.entity, upd, e)));
+      rest.forEach((e) => { rows.append(this._deviceRow(e.entity, upd, e)); if (e.hum) rows.append(this._deviceRow(e.hum, upd, { entity: e.hum, room: e.room })); });
       w.append(rows);
     }
     return w;
@@ -202,7 +229,7 @@ Object.assign(GlassFloorplanCard.prototype, {
       w.querySelector('.tn2 span').textContent = unavailable(s) ? t('offline') : tf(`act_${this._climAction(s)}`, '');
       if (!drag && Date.now() - localAt > 2500) val = a.temperature != null ? +a.temperature : null;
       if (!drag) draw(val);
-      const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m)).slice(0, 4);
+      const modes = HVAC_ORDER.filter((m) => (a.hvac_modes || []).includes(m) && (m !== 'off' || this._config.thermostat_off === true)).slice(0, 4);
       const key = modes.join();
       if (key !== modesKey) {
         modesKey = key;

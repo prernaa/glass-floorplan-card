@@ -27,7 +27,7 @@ A lamp switches with one tap and its glow fills the room – warm white, cool wh
 
 ## Layers
 
-Layers switch the plan between light, climate, covers, a Roborock vacuum or your own mix, such as *Night = lights + covers + front door lock*.
+Layers switch the plan between light, environment, shades, electronics, a Roborock vacuum or your own mix, such as *Night = lights + shades + front door lock*.
 
 Window and door contacts sit on their window: an open window glows orange and its sash swings into the room, a tilted one shows its sash slightly inside, in every layer.
 
@@ -35,9 +35,9 @@ Window and door contacts sit on their window: an open window glows orange and it
 
 <p align="center"><sub>Your <b>Roborock</b>: tap the rooms, choose vacuum, mop or both, press <i>Start</i>.</sub></p>
 
-<img src="docs/images/climate-2x.jpg" alt="Climate layer: each room tinted by its temperature, thermostats heating in orange" width="49.6%"> <img src="docs/images/covers-2x.jpg" alt="Covers layer: every blind on the plan with its position" width="49.6%">
+<img src="docs/images/climate-2x.jpg" alt="Environment layer: each room tinted by its temperature, thermostats heating in orange" width="49.6%"> <img src="docs/images/covers-2x.jpg" alt="Covers layer: every blind on the plan with its position" width="49.6%">
 
-<p align="center"><sub><b>Climate</b> tints every room by its temperature &nbsp;·&nbsp; <b>Covers</b> shows every blind with its position</sub></p>
+<p align="center"><sub><b>Environment</b> tints every room by its temperature &nbsp;·&nbsp; <b>Shades</b> shows every blind with its position</sub></p>
 
 ## Make it yours
 
@@ -78,7 +78,7 @@ Rooms named like a Home Assistant area are linked by themselves (also across lan
 
 ## Simple by default, deep if you want
 
-**Out of the box** link your rooms to Home Assistant areas and the rest falls into place: devices land in their rooms, lamps get the right symbol, and layers for light, climate, covers and your Roborock appear on their own.
+**Out of the box** link your rooms to Home Assistant areas and the rest falls into place: devices land in their rooms, lamps get the right symbol, and layers for light, environment, shades and your Roborock appear on their own.
 
 **If you like**, you can fine-tune a lot: furniture, windows and the front door, symbols for each device, light cones for spots, a door opener and doorbell, modes from your scenes and scripts, your own layers and tiles. All of it is in the editor. YAML is there if you want it, but you never need it.
 

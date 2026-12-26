@@ -151,14 +151,17 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
     const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
+    // (the weather panel does not shrink the plan: it comes after it, the page scrolls)
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
+    const wx = this._wxFit({ W: W - 2 * pad, phone: true });
     if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
-    const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
+    const wTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0)), gTop = wTop + (wx ? wx.h + 10 : 0);
+    if (wx) this._wxPlace(wx, { left: (W - wx.w) / 2, top: wTop });
     const H = Math.max(avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;

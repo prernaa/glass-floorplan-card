@@ -11,7 +11,7 @@ const OPEN_KINDS = { window: { key: 'windows', len: 100 }, door: { key: 'doors',
 const NO_DEVICE_DOMAINS = ['sun', 'zone', 'person', 'update', 'tts', 'stt', 'conversation', 'todo', 'weather', 'tag', 'device_tracker', 'image', 'notify', 'ai_task', 'wake_word', 'assist_satellite', 'calendar', 'event', 'persistent_notification', 'group', 'counter', 'timer', 'schedule', 'input_text', 'input_datetime', 'date', 'time', 'datetime', 'text'];
 const LAYER_FILTER = {
   light: (d) => d === 'light',
-  climate: (d, dc) => ['climate', 'water_heater', 'humidifier'].includes(d) || (d === 'sensor' && ['temperature', 'humidity'].includes(dc)),
+  climate: (d, dc) => ['climate', 'water_heater'].includes(d) || (d === 'sensor' && CLIMATE_CLASSES.includes(dc)) || (d === 'binary_sensor' && dc === 'moisture'),
   cover: (d) => d === 'cover',
   vacuum: (d) => d === 'vacuum',
   // the picker lists everything; the layer takes what fits by its kind, the rest as its extra devices
@@ -988,7 +988,7 @@ class GfcEditor extends HTMLElement {
     const chose = !!this._choose;
     this._choose = null;
     if (s?.t === 'ent') {
-      const e = this._c.entities[s.i], st = this._hs()?.states?.[e.entity], kind = kindOf(e.entity, st);
+      const e = this._c.entities[s.i], st = this._hs()?.states?.[e.entity], kind = kindFor(e, st);
       const cur = this._layerDef(this._layerSel);
       if (!cur || !this._inLayerDef(cur, e.entity, kind)) this._layerSel = this._layersFor(e.entity, kind)[0] || this._layerSel;
     }
@@ -1252,9 +1252,9 @@ class GfcEditor extends HTMLElement {
     const [a, b, c, d] = normFurn(f).r, [cx, cy] = center([a, b, c, d]), w = c - a, h = d - b;
     this._change(() => setFurnRect(f, [cx - h / 2, cy - w / 2, cx + h / 2, cy + w / 2].map(r0)), { keepSel: true });
   }
-  /* a light taken off the plan stays away: the card would add it again by itself */
+  /* a light or shade taken off the plan stays away: the card would add it again by itself */
   _autoOff(ids) {
-    const c = this._c, l = ids.filter((id) => domainOf(id) === 'light');
+    const c = this._c, l = ids.filter((id) => ['light', 'cover'].includes(domainOf(id)));
     if (l.length) c.auto_lights_off = [...new Set([...(c.auto_lights_off || []), ...l])];
   }
   _deleteSel() {
@@ -1461,7 +1461,7 @@ class GfcEditor extends HTMLElement {
 
   /* ---------------------------------------------------------------- devices */
   /* placed devices with their kind (for the extra devices of built-in layers) */
-  _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindOf(e.entity, h.states?.[e.entity]) })); }
+  _entKinds() { const h = this._hs() || {}; return this._c.entities.map((e) => ({ entity: e.entity, kind: kindFor(e, h.states?.[e.entity]) })); }
   _layerIdOf(l, i) { return builtinType(l) || String(l.id || `layer_${slug(l.name) || i + 1}`); }
   _layerDefs() {
     const list = this._c.layers?.length ? this._c.layers : (this._model()?.layers || []).map((L) => L.id), ek = this._entKinds();
