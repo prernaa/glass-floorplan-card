@@ -658,17 +658,6 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .pop.one .tile .tb { height: 196px; border-radius: 30px; }
 .pop.one .tile .tb > .ic { font-size: 32px; bottom: 20px; }
 
-.crow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.sws { display: flex; gap: 9px; flex-wrap: wrap; }
-.sw { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25), 0 2px 8px rgba(0, 0, 0, .3); transition: transform .3s var(--snap); }
-.sw:hover { transform: scale(1.12); }
-.sw:active { transform: scale(.92); }
-.ks { position: relative; flex: 1; min-width: 180px; height: 34px; border-radius: 999px; cursor: pointer; touch-action: none;
-  background: linear-gradient(90deg, rgb(255, 160, 60), rgb(255, 205, 135) 35%, rgb(255, 240, 222) 62%, rgb(214, 228, 255));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), inset 0 1px 3px rgba(0, 0, 0, .2); }
-.ks .kn { position: absolute; top: 50%; left: var(--v, 50%); width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(0, 0, 0, .06); transition: left .35s var(--soft); }
-.ks.drag .kn { transition: none; transform: scale(1.08); }
 .hs { position: relative; height: 34px; border-radius: 999px; overflow: hidden; cursor: pointer; touch-action: none; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .hs .fl { position: absolute; inset: 0 auto 0 0; width: var(--v, 0%); background: rgba(255, 255, 255, .88); transition: width .35s var(--soft); }
 .hs.drag .fl { transition: none; }
@@ -752,6 +741,13 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .empty .ic { font-size: 22px; flex: none; }
 .pf { display: flex; gap: 10px; margin-top: 26px; }
 .pf.psc { margin-top: 18px; }
+.psc .pbtn { flex-direction: column; gap: 4px; height: 62px; font-size: 13px; min-width: 0; }
+.psc .pbtn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs.bri { --c: 248, 200, 96; height: 44px; margin-top: 10px; border-radius: 16px; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 11%, transparent); }
+.hs.bri .fl { background: rgb(var(--c)); }
+.hs.bri .ic { font-size: 18px; color: inherit; }
+.hs.bri.lit .ic { color: rgba(20, 20, 24, .75) !important; }
+.hs.bri b { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; font-weight: 600; }
 /* readable as buttons on the light card too, where the white glass of the others disappears */
 .psc .pbtn { background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 11%, transparent); }
 .psc .pbtn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
