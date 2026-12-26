@@ -69,6 +69,9 @@ const STYLES_L = `
 .lt .hs { background: rgba(0, 0, 0, .07); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05); }
 .lt .hs .fl { background: rgba(28, 28, 30, .82); }
 .lt .hs .ic { color: rgba(255, 255, 255, .9); }
+.lt .hs.bri .fl { background: rgb(var(--c)); }
+.lt .hs.bri .ic { color: inherit; }
+.lt .tile:not(.cov) .tb { background: rgba(0, 0, 0, .05); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
 .lt.m .tabs.dock { background: linear-gradient(165deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .78)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 14px 40px rgba(30, 40, 60, .2); }
 .lt.m .card.tap:hover { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); }
 `;

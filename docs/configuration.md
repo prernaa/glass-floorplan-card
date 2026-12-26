@@ -77,7 +77,7 @@ Room icons are square colored signs, so they are not mistaken for the round butt
 
 ## Lights added to Home Assistant later
 
-A light that is new in Home Assistant shows up on the plan by itself, in a free spot of the room linked to its area. It does not have to be placed in the editor, and nothing is written to the configuration. Drag it from the list in the editor to fix its position. Only lights that are on none of the floors yet are added, and no groups (Hue rooms and zones included), hidden or diagnostic lights. A light you delete in the editor stays away (`auto_lights_off` on its floor). `auto_lights: false` on the card switches all this off.
+A light that is new in Home Assistant shows up on the plan by itself, in a free spot of the room linked to its area. It does not have to be placed in the editor, and nothing is written to the configuration. Drag it from the list in the editor to fix its position. Only lights that are on none of the floors yet are added, and no groups (Hue rooms and zones included), hidden or diagnostic lights. A light you delete in the editor stays away (`auto_lights_off` on its floor). `auto_lights: false` on the card removes *Golden hours* and *Relax*; *On*, *Off* and the slider stay.
 
 A light or device that should never come onto the plan by itself – a camera's status LED or floodlight, say – gets the Home Assistant label `hidden_floor_plan` (on the entity or on its device). It is then left out of the lights that show up by themselves, the devices placed when a room's area is linked, and the editor's *Add all* button. It still appears in the editor's list and can be placed by hand.
 
@@ -85,10 +85,10 @@ A light or device that should never come onto the plan by itself – a camera's 
 
 A room gets these when its Home Assistant area has a script whose name ends in *Daylight*, e.g. *Kitchen Daylight* (for instance one that starts the *Golden hours* scene of a Hue room):
 
-- **Tapping the room** opens its pop-up with two buttons at the top, for the whole room: *Golden hours* (runs the script) and *Relax* (the scene in the same area whose name ends in *Relax*; without one the button is left out).
+- **Tapping the room** opens its pop-up with buttons at the top for all its lights: *Golden hours* (runs the script), *Relax* (the scene in the same area whose name ends in *Relax*; without one the button is left out) and *Off*. The brightness slider below them dims the lights that are on; with all of them off it brings the room's dimmable lights on.
 - **Tapping a light** switches only that light on or off. If Home Assistant has the action `hue_golden_hours.turn_on` (a separate custom integration, not part of this card), the light comes on at the brightness and color Golden hours has for it at that time; otherwise it comes on as it was.
 
-Nothing has to be set in the card: give another area such a script and its room gets the buttons. The light's own area in Home Assistant counts, not the room it is drawn in. A light of another brand than the room's *Relax* scene (a smart plug, a Govee strip or a Lutron light in a Hue room) only goes on and off, because the scenes don't include it. In rooms without the script the pop-up has *All on* next to *All off* when there are two or more lights. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) switches all this off.
+Nothing has to be set in the card: give another area such a script and its room gets the buttons. The light's own area in Home Assistant counts, not the room it is drawn in. A light of another brand than the room's *Relax* scene (a smart plug, a Govee strip or a Lutron light in a Hue room) only goes on and off, because the scenes don't include it. Rooms without the script have *On*, *Off* and the slider. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) removes *Golden hours* and *Relax*; *On*, *Off* and the slider stay.
 
 ## Light strips: a wide button
 

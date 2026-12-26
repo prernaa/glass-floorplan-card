@@ -21,9 +21,9 @@ Your home as a plan made of frosted glass, where every lamp glows in its real co
 
 ## Tap a lamp. Tap a room.
 
-A lamp switches with one tap and its glow fills the room – warm white, cool white or the colour of your LED strip. Tap a room and it opens as a pop-up with soft spring animations: brightness, colour, the TV, everything in that room.
+A lamp switches with one tap and its glow fills the room – warm white, cool white or the colour of your LED strip. Tap a room and it opens as a pop-up with soft spring animations: brightness, the TV, everything in that room.
 
-<img src="docs/images/popup.webp" alt="A room opens as a pop-up: drag the brightness, pick a colour, close" width="100%">
+<img src="docs/images/popup.webp" alt="A room opens as a pop-up: drag the brightness, close" width="100%">
 
 ## Layers
 

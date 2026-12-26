@@ -297,19 +297,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
-    // Golden hours / Relax for all lights of the room, on top so they need no scrolling (see 04d)
-    let sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
-    if (sc && !lights.some((l) => inScenes(this._hass, l.entity, sc))) sc = null;
-    if (sc) {
-      const row = mk('div', 'pf psc');
-      for (const [which, ic] of [['golden', 'sunset'], ...(sc.relax ? [['relax', 'candle']] : [])]) {
-        const b = mk('button', 'pbtn', `${icon(ic)}<span>${esc(t(which === 'relax' ? 'relax' : 'goldenHours'))}</span>`);
-        b.type = 'button';
-        b.addEventListener('click', () => this._runRoomScene(sc, which, b));
-        row.append(b);
-      }
-      v.append(row);
-    }
+    if (lights.length) v.append(this._roomLightBar(r, lights, upd));
     const S = {};
     if (lights.length) S.lights = () => this._lightsSection(lights, upd);
     if (clim.length) S.climate = () => this._climateSection(clim, upd);
@@ -333,7 +321,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (secs.length === 1) {
       const n = tilesIn(secs[0]);
       cls = keys[0] === 'climate' && clim.filter((e) => domainOf(e.entity) === 'climate').length > 1 ? '' : n > 3 ? '' : 'narrow';
-      if (keys[0] === 'lights' && n === 1 && !secs[0].querySelector('.crow')) cls += ' one';
+      if (keys[0] === 'lights' && n === 1) cls += ' one';
       const w = mk('div', 'pfull');
       w.append(secs[0]);
       v.append(w);
@@ -356,16 +344,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     }
     upd.push(() => { head.querySelector('p').textContent = this._roomSubtitle(k, L, { lights, clim, covers, others }); });
 
-    // footer: all lights on (where Golden hours isn't the way to do that), everything off / covers up & down
+    // footer: lights and devices off (the lights alone have their Off on top) / covers up & down
     const foot = mk('div', 'pf');
-    if (!sc && lights.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
-      const ids = lights.map((e) => e.entity), on = mk('button', 'pbtn', `${icon('bulb')}<span>${esc(t('allOn'))}</span>`);
-      on.addEventListener('click', () => this._allOn(ids));
-      upd.push(() => { on.disabled = !ids.some((id) => { const s = this._st(id); return !unavailable(s) && !isOn(s); }); });
-      foot.append(on);
-    }
     const offable = [...lights, ...others].map((e) => e.entity).filter((id) => TOGGLE_DOMAINS.includes(domainOf(id)));
-    if (offable.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
+    if (offable.length > 1 && offable.length > lights.length && L.type !== 'cover' && L.type !== 'climate') {
       const off = mk('button', 'pbtn', `${icon('power')}<span>${esc(t('allOff'))}</span>`);
       off.addEventListener('click', () => this._allOff(offable));
       upd.push(() => { off.disabled = !offable.some((id) => isOn(this._st(id))); });
@@ -381,6 +363,65 @@ Object.assign(GlassFloorplanCard.prototype, {
     if (foot.children.length) v.append(foot);
     v._info = { cls };
     return v;
+  },
+
+  /* All lights of the room at once, on top so they need no scrolling: Golden hours and Relax (see 04d; elsewhere On), Off, brightness */
+  _roomLightBar(r, lights, upd) {
+    const w = mk('div', 'rbar'), row = mk('div', 'pf psc'), ids = lights.map((l) => l.entity);
+    let sc = areaScenes(this._config, this._hass, r.area);
+    if (sc && !ids.some((id) => inScenes(this._hass, id, sc))) sc = null;
+    const btn = (ic, label, onClick) => {
+      const b = mk('button', 'pbtn', `${icon(ic)}<span>${esc(label)}</span>`);
+      b.type = 'button';
+      b.addEventListener('click', () => onClick(b));
+      row.append(b);
+      return b;
+    };
+    if (sc) {
+      btn('sunset', t('goldenHours'), (b) => this._runRoomScene(sc, 'golden', b));
+      if (sc.relax) btn('candle', t('relax'), (b) => this._runRoomScene(sc, 'relax', b));
+    } else {
+      const on = btn('bulb', t('on'), () => this._allOn(ids));
+      upd.push(() => { on.disabled = !ids.some((id) => { const s = this._st(id); return !unavailable(s) && !isOn(s); }); });
+    }
+    const off = btn('power', t('off'), () => this._allOff(ids));
+    upd.push(() => { off.disabled = !ids.some((id) => isOn(this._st(id))); });
+    w.append(row);
+    if (ids.some((id) => dimmable(this._hass.states[id]))) w.append(this._roomDimmer(ids, upd));
+    return w;
+  },
+
+  /* One brightness for the room: dims the lights that are on; with all of them off it brings the dimmable ones on */
+  _roomDimmer(ids, upd) {
+    const el = mk('div', 'hs bri', `<i class="fl"></i>${icon('bulb')}<b></b>`), num = el.querySelector('b');
+    el.setAttribute('role', 'slider');
+    el.setAttribute('aria-label', t('brightness'));
+    el.setAttribute('aria-valuemin', '0');
+    el.setAttribute('aria-valuemax', '100');
+    el.tabIndex = 0;
+    let drag = false, v = 0, sent = 0, to = [];
+    const dim = () => ids.filter((id) => { const s = this._st(id); return !unavailable(s) && dimmable(s); });
+    const lit = () => dim().filter((id) => isOn(this._st(id)));
+    const level = () => { const on = lit(); return on.length ? Math.round(on.reduce((a, id) => a + briPct(this._st(id)), 0) / on.length) : 0; };
+    const targets = () => { const on = lit(); return on.length ? on : dim(); };
+    const show = (x) => { el.style.setProperty('--v', `${x}%`); num.textContent = x ? `${x} %` : t('off'); el.setAttribute('aria-valuenow', x); el.classList.toggle('lit', x > 8); };
+    const atX = (e) => { const r = el.getBoundingClientRect(); return Math.round(clamp((e.clientX - r.left) / r.width, 0, 1) * 100); };
+    const set = () => { sent = Date.now(); if (to.length) this._setBri(to, v); };
+    el.addEventListener('pointerdown', (e) => { if (e.button > 0) return; drag = true; to = targets(); el.setPointerCapture(e.pointerId); el.classList.add('drag'); v = atX(e); show(v); });
+    // while dragging never all the way off, so that the lights don't flicker; letting go at 0 switches off
+    el.addEventListener('pointermove', (e) => { if (!drag) return; v = atX(e); show(v); if (v && Date.now() - sent > 350) set(); });
+    const end = (go) => { if (!drag) return; drag = false; el.classList.remove('drag'); if (go) set(); else show(level()); };
+    el.addEventListener('pointerup', () => end(true));
+    el.addEventListener('pointercancel', () => end(false));
+    el.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 10, ArrowUp: 10, ArrowLeft: -10, ArrowDown: -10 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      to = targets(); v = clamp(level() + d, 0, 100); set();
+    });
+    // the lights report the new level a moment later: hold the chosen one until then
+    upd.push(() => { if (!drag && Date.now() - sent > 1500) show(level()); });
+    return el;
   },
 
   _roomSubtitle(k, L, { lights, clim, covers, others }) {
@@ -422,7 +463,6 @@ Object.assign(GlassFloorplanCard.prototype, {
       w.firstChild.append(b);
     }
     w.append(tiles);
-    lights.forEach((l) => { const c = this._colorRow(l, upd); if (c) w.append(c); });
     return w;
   },
 
@@ -488,56 +528,6 @@ Object.assign(GlassFloorplanCard.prototype, {
       el.classList.toggle('na', unavailable(s));
     });
     return el;
-  },
-
-  _colorRow(l, upd) {
-    const st0 = this._hass.states[l.entity];
-    if (!hasTemp(st0) && !hasColor(st0)) return null;
-    const w = mk('div', '', `<div class="sec"><span>${esc(this._name(l))} · ${esc(hasColor(st0) ? t('colour') : t('whiteTone'))}</span></div>`);
-    const row = mk('div', 'crow');
-    if (hasColor(st0)) {
-      const sws = mk('div', 'sws');
-      for (const rgb of SWATCHES) {
-        const b = mk('button', 'sw');
-        b.style.background = `radial-gradient(circle at 35% 30%, rgba(255,255,255,.5), rgb(${rgb.join(',')}) 62%)`;
-        b.setAttribute('aria-label', t('pickColour'));
-        b.addEventListener('click', () => this._call('light', 'turn_on', { entity_id: l.entity, rgb_color: rgb }).catch(() => {}));
-        sws.append(b);
-      }
-      row.append(sws);
-    }
-    if (hasTemp(st0)) {
-      const a = st0.attributes;
-      const min = a.min_color_temp_kelvin || 2200, max = Math.min(a.max_color_temp_kelvin || 6500, 6500);
-      const ks = mk('div', 'ks', '<i class="kn"></i>');
-      ks.setAttribute('role', 'slider');
-      ks.setAttribute('aria-label', t('whiteTone'));
-      ks.tabIndex = 0;
-      let drag = false, val = 0, sent = 0;
-      const pos = (k) => `${clamp(((k - min) / (max - min)) * 100, 0, 100)}%`;
-      const atX = (e) => { const r = ks.getBoundingClientRect(); return Math.round(min + clamp((e.clientX - r.left - 14) / (r.width - 28), 0, 1) * (max - min)); };
-      const set = (k) => this._call('light', 'turn_on', { entity_id: l.entity, color_temp_kelvin: Math.round(k) }).catch(() => {});
-      ks.addEventListener('pointerdown', (e) => { drag = true; ks.setPointerCapture(e.pointerId); ks.classList.add('drag'); val = atX(e); ks.style.setProperty('--v', pos(val)); });
-      ks.addEventListener('pointermove', (e) => { if (!drag) return; val = atX(e); ks.style.setProperty('--v', pos(val)); if (Date.now() - sent > 380) { sent = Date.now(); set(val); } });
-      const up = () => { if (!drag) return; drag = false; ks.classList.remove('drag'); set(val); };
-      ks.addEventListener('pointerup', up);
-      ks.addEventListener('pointercancel', up);
-      ks.addEventListener('keydown', (e) => {
-        const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-        if (!d) return;
-        e.preventDefault();
-        set(clamp((this._hass.states[l.entity]?.attributes?.color_temp_kelvin || (min + max) / 2) + d * 250, min, max));
-      });
-      upd.push(() => {
-        if (drag) return;
-        const s = this._hass.states[l.entity], k = s?.attributes?.color_temp_kelvin;
-        ks.style.setProperty('--v', k && s?.attributes?.color_mode === 'color_temp' ? pos(k) : pos((min + max) / 2));
-        ks.querySelector('.kn').style.opacity = k && s?.attributes?.color_mode === 'color_temp' ? '1' : '.55';
-      });
-      row.append(ks);
-    }
-    w.append(row);
-    return w;
   },
 
   /* ---------------------------------------------------------------- Media player */
@@ -764,7 +754,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     let tm = 0, sx = 0, sy = 0, fired = false;
     const cancel = () => { clearTimeout(tm); el.classList.remove('holding'); };
     el.addEventListener('pointerdown', (e) => {
-      if (e.button > 0 || e.target.closest('button, .hs, .slide, .ks, .sws, .tgl, .dial, .hvac')) return;
+      if (e.button > 0 || e.target.closest('button, .hs, .slide, .tgl, .dial, .hvac')) return;
       fired = false; sx = e.clientX; sy = e.clientY;
       el.classList.add('holding');
       tm = setTimeout(() => { fired = true; el.classList.remove('holding'); this._holdDevice(eid, el); }, 520);
@@ -911,4 +901,4 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 });
 const MODE_LABELS = ['Dashboard mode', 'Dashboard-Modus'];
-const SWATCHES = [[255, 170, 70], [255, 214, 150], [255, 80, 60], [255, 55, 145], [175, 90, 240], [70, 130, 255], [45, 205, 175], [255, 214, 50]];
+

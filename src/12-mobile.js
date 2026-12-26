@@ -99,9 +99,6 @@ const STYLES_M = `
 .m .pop.one .tiles { grid-template-columns: 124px; justify-content: center; }
 .m .pop.one .tile { max-width: none; }
 .m .pop.one .tile .tb { height: 168px; border-radius: 28px; }
-.m .crow { flex-direction: column; align-items: stretch; gap: 14px; }
-.m .sws { justify-content: space-between; }
-.m .ks { min-width: 0; flex: none; }
 .m .wgrid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
 .m .wdays .sec.first { margin-top: 24px; }
 .m .wbig .wi .ic { font-size: 50px; }
