@@ -85,10 +85,10 @@ A light or device that should never come onto the plan by itself – a camera's 
 
 A room gets these when its Home Assistant area has a script whose name ends in *Daylight*, e.g. *Kitchen Daylight* (for instance one that starts the *Golden hours* scene of a Hue room):
 
-- **Turning a light on** by tapping it – on the plan, in a room's pop-up or with a button on a tile – runs the script, so the whole room comes on in Golden hours.
-- **Tapping a light that is on** asks: *Off* (only this light), *Golden hours* (runs the script) or *Relax* (the scene in the same area whose name ends in *Relax*; without one the choice is left out).
+- **Tapping the room** opens its pop-up with two buttons at the top, for the whole room: *Golden hours* (runs the script) and *Relax* (the scene in the same area whose name ends in *Relax*; without one the button is left out).
+- **Tapping a light** switches only that light on or off. If Home Assistant has the action `hue_golden_hours.turn_on` (a separate custom integration, not part of this card), the light comes on at the brightness and color Golden hours has for it at that time; otherwise it comes on as it was.
 
-Nothing has to be set in the card: give another area such a script and its lights work the same way. The light's own area in Home Assistant counts, not the room it is drawn in. To change a single light only, drag its slider in the room's pop-up. Rooms without the script keep plain on / off. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) switches it off everywhere.
+Nothing has to be set in the card: give another area such a script and its room gets the buttons. The light's own area in Home Assistant counts, not the room it is drawn in. A light of another brand than the room's *Relax* scene (a smart plug, a Govee strip or a Lutron light in a Hue room) only goes on and off, because the scenes don't include it. In rooms without the script the pop-up has *All on* next to *All off* when there are two or more lights. `light_scenes: false` (*Settings → Golden hours and Relax for lights*) switches all this off.
 
 ## Light strips: a wide button
 
@@ -254,7 +254,7 @@ tiles:                     # own tiles
     size: [1, 1]
 modes_label: Dashboard mode
 theme: dark                # dark (default) | light | auto (follows Home Assistant's dark mode)
-light_scenes: true         # Golden hours / Relax in rooms with a "… Daylight" script; false = plain on / off
+light_scenes: true         # Golden hours / Relax buttons for rooms with a "… Daylight" script; false = none
 room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
 room_icon_style: sign      # look of the room icons: sign (default, a square colored sign) | color (only the icon) | plain
 room_icon_color: "#2a9d8f" # its color

@@ -297,6 +297,19 @@ Object.assign(GlassFloorplanCard.prototype, {
     const covers = this._roomEnts(k, L, 'cover'), others = this._roomEnts(k, L, 'other');
     const hasDoor = L.kinds.has('door') && this._M.door?.room === k;
     const helpers = L.kinds.has('light') ? r.helpers.filter((h) => this._hass.states[h]) : [];
+    // Golden hours / Relax for all lights of the room, on top so they need no scrolling (see 04d)
+    let sc = lights.length ? areaScenes(this._config, this._hass, r.area) : null;
+    if (sc && !lights.some((l) => inScenes(this._hass, l.entity, sc))) sc = null;
+    if (sc) {
+      const row = mk('div', 'pf psc');
+      for (const [which, ic] of [['golden', 'sunset'], ...(sc.relax ? [['relax', 'candle']] : [])]) {
+        const b = mk('button', 'pbtn', `${icon(ic)}<span>${esc(t(which === 'relax' ? 'relax' : 'goldenHours'))}</span>`);
+        b.type = 'button';
+        b.addEventListener('click', () => this._runRoomScene(sc, which, b));
+        row.append(b);
+      }
+      v.append(row);
+    }
     const S = {};
     if (lights.length) S.lights = () => this._lightsSection(lights, upd);
     if (clim.length) S.climate = () => this._climateSection(clim, upd);
@@ -343,8 +356,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     }
     upd.push(() => { head.querySelector('p').textContent = this._roomSubtitle(k, L, { lights, clim, covers, others }); });
 
-    // footer: everything off / covers up & down
+    // footer: all lights on (where Golden hours isn't the way to do that), everything off / covers up & down
     const foot = mk('div', 'pf');
+    if (!sc && lights.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
+      const ids = lights.map((e) => e.entity), on = mk('button', 'pbtn', `${icon('bulb')}<span>${esc(t('allOn'))}</span>`);
+      on.addEventListener('click', () => this._allOn(ids));
+      upd.push(() => { on.disabled = !ids.some((id) => { const s = this._st(id); return !unavailable(s) && !isOn(s); }); });
+      foot.append(on);
+    }
     const offable = [...lights, ...others].map((e) => e.entity).filter((id) => TOGGLE_DOMAINS.includes(domainOf(id)));
     if (offable.length > 1 && L.type !== 'cover' && L.type !== 'climate') {
       const off = mk('button', 'pbtn', `${icon('power')}<span>${esc(t('allOff'))}</span>`);
@@ -415,8 +434,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     const st = () => this._st(l.entity);
     let down = false, moved = false, held = false, holdT = 0, sy = 0, start = 0, v = 0, sent = 0;
     const tap = () => {
-      if (lightScenesFor(this._config, this._hass, l.entity)) this._toggleLamp(l, tb);
-      else if (l.group) this._toggle(l.entity);
+      if (l.group && !lightScenesFor(this._config, this._hass, l.entity)) this._toggle(l.entity);
       else this._toggleLamp(l);
     };
     const show = (val, on) => { tb.style.setProperty('--v', `${val}%`); tb.classList.toggle('on', on); tb.classList.toggle('lo', val < 22); };

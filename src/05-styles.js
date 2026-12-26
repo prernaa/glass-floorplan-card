@@ -751,6 +751,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .empty { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 16px 18px; border-radius: 18px; background: rgba(255, 255, 255, .05); color: var(--t2); font-size: 14px; }
 .empty .ic { font-size: 22px; flex: none; }
 .pf { display: flex; gap: 10px; margin-top: 26px; }
+.pf.psc { margin-top: 18px; }
+/* readable as buttons on the light card too, where the white glass of the others disappears */
+.psc .pbtn { background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 11%, transparent); }
+.psc .pbtn:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .pbtn { flex: 1; height: 48px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px;
   background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .06); transition: transform .3s var(--snap), background .2s, opacity .3s; }
 .pbtn:hover { background: rgba(255, 255, 255, .15); }
