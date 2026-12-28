@@ -118,6 +118,7 @@ Object.assign(GfcEditor.prototype, {
     this._s = null; this._pending = null; this._scaleCheck = null; this._pasting = false; this._measure = null;
     this._editLayer = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
     this._fix = null; this._viewTouched = false; this._liveKey = null;
+    this._markDone();
     this._loadUnderlay();
     if (!this._c.rooms.length) this._tool = 'sketch';
     else if (this._tool === 'sketch') this._tool = 'rooms';

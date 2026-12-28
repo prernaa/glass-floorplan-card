@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.14';
+const VERSION = '0.6.3-prerna.15';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -10302,7 +10302,8 @@ class GfcEditor extends HTMLElement {
     const c = this._c, h = this._hs() || {};
     const areas = [...new Set(c.rooms.filter((r) => r.area && !this._doneAreas.has(r.area)).map((r) => r.area))];
     if (!areas.length || !h.states) return 0;
-    const have = new Set(c.entities.filter((e) => e.at).map((e) => e.entity)), todo = [];
+    // the bulbs of a fixture are on the plan already, as one lamp
+    const have = new Set(c.entities.filter((e) => e.at).flatMap((e) => fxMembers(e) || [e.entity])), todo = [];
     for (const a of areas) {
       this._doneAreas.add(a);
       let ids = Object.keys(h.states).filter((id) => !have.has(id) && autoDevice(h, id) && this._areaOf(id) === a);
@@ -13428,6 +13429,7 @@ Object.assign(GfcEditor.prototype, {
     this._s = null; this._pending = null; this._scaleCheck = null; this._pasting = false; this._measure = null;
     this._editLayer = null; this._picker = null; this._choose = null; this._tilePick = null; this._tb = null;
     this._fix = null; this._viewTouched = false; this._liveKey = null;
+    this._markDone();
     this._loadUnderlay();
     if (!this._c.rooms.length) this._tool = 'sketch';
     else if (this._tool === 'sketch') this._tool = 'rooms';
