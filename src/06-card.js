@@ -309,7 +309,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     // floor switcher above the plan (not in the editor, which has its own)
     const flBar = fl.length > 1 && !this._ev ? `<div class="fls" role="tablist" aria-label="${esc(t('floors'))}">${fl.map((f) => `<button data-floor="${esc(f.id)}" role="tab" aria-selected="${f.id === this._floor}" class="${f.id === this._floor ? 'act' : ''}">${f.icon ? this._iconHtml(f.icon) : ''}<span>${esc(f.name)}</span></button>`).join('')}</div>` : '';
-    this._flH = flBar ? (this._m ? 46 : 52) : 0;
+    this._flH = flBar || this._ev?.floors ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}${STYLES_W}</style>
@@ -606,11 +606,10 @@ class GlassFloorplanCard extends HTMLElement {
     }
     k = clamp(k, 0.6, 1);
     for (const a of items) a.el.style.setProperty('--mk', k.toFixed(3));
-    // (shown scaled in the floor plan editor: measured sizes are converted back)
-    const sc = sr.width / (S.w * pu) || 1;
+    // sizes from the styles, not as drawn right now: a button just coming in with its layer is still scaled down
     for (const a of items) {
       a.x0 = a.x = (a.e.at[0] - S.x) * pu; a.y0 = a.y = (a.e.at[1] - S.y) * pu;
-      a.r = a.el.getBoundingClientRect().width / sc / 2 + 1;
+      a.r = (parseFloat(getComputedStyle(a.el).width) || 0) / 2 + 1;
     }
     for (let it = 0; it < 48; it++) {
       let moved = false;
