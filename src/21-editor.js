@@ -1369,7 +1369,8 @@ class GfcEditor extends HTMLElement {
     const c = this._c, h = this._hs() || {};
     const areas = [...new Set(c.rooms.filter((r) => r.area && !this._doneAreas.has(r.area)).map((r) => r.area))];
     if (!areas.length || !h.states) return 0;
-    const have = new Set(c.entities.filter((e) => e.at).map((e) => e.entity)), todo = [];
+    // the bulbs of a fixture are on the plan already, as one lamp
+    const have = new Set(c.entities.filter((e) => e.at).flatMap((e) => fxMembers(e) || [e.entity])), todo = [];
     for (const a of areas) {
       this._doneAreas.add(a);
       let ids = Object.keys(h.states).filter((id) => !have.has(id) && autoDevice(h, id) && this._areaOf(id) === a);
