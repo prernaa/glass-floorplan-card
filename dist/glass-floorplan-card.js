@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.15';
+const VERSION = '0.6.3-prerna.16';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -2865,7 +2865,7 @@ class GlassFloorplanCard extends HTMLElement {
       ${M.layers.map((L) => `<button data-tab="${esc(L.id)}" role="tab" aria-label="${esc(this._layerName(L))}">${this._iconHtml(L.icon)}<span>${esc(this._layerName(L))}</span></button>`).join('')}</div>` : '';
     // floor switcher above the plan (not in the editor, which has its own)
     const flBar = fl.length > 1 && !this._ev ? `<div class="fls" role="tablist" aria-label="${esc(t('floors'))}">${fl.map((f) => `<button data-floor="${esc(f.id)}" role="tab" aria-selected="${f.id === this._floor}" class="${f.id === this._floor ? 'act' : ''}">${f.icon ? this._iconHtml(f.icon) : ''}<span>${esc(f.name)}</span></button>`).join('')}</div>` : '';
-    this._flH = flBar ? (this._m ? 46 : 52) : 0;
+    this._flH = flBar || this._ev?.floors ? (this._m ? 46 : 52) : 0;
     const empty = !M.rooms.length && !this._ev ? `<div class="empty-plan"><div>${icon('plan')}<b>${esc(t('emptyTitle'))}</b><p>${esc(t('emptyText'))}</p></div></div>` : '';
 
     this.shadowRoot.innerHTML = `<style>${STYLES}${STYLES_M}${STYLES_D}${STYLES_T}${STYLES_L}${STYLES_W}</style>
@@ -3162,11 +3162,10 @@ class GlassFloorplanCard extends HTMLElement {
     }
     k = clamp(k, 0.6, 1);
     for (const a of items) a.el.style.setProperty('--mk', k.toFixed(3));
-    // (shown scaled in the floor plan editor: measured sizes are converted back)
-    const sc = sr.width / (S.w * pu) || 1;
+    // sizes from the styles, not as drawn right now: a button just coming in with its layer is still scaled down
     for (const a of items) {
       a.x0 = a.x = (a.e.at[0] - S.x) * pu; a.y0 = a.y = (a.e.at[1] - S.y) * pu;
-      a.r = a.el.getBoundingClientRect().width / sc / 2 + 1;
+      a.r = (parseFloat(getComputedStyle(a.el).width) || 0) / 2 + 1;
     }
     for (let it = 0; it < 48; it++) {
       let moved = false;
@@ -9453,11 +9452,12 @@ class GfcEditor extends HTMLElement {
     this._area = area;
     // a layer without devices (departures) only shows in the layers step – building the plan or placing devices needs the plan
     const tab = !VIEW_TYPES.includes(this._layerSel) || (this._tool === 'layers' && !bare) ? this._layerSel : this._layerDefs().find((L) => !L.noDevices)?.id || 'light';
-    const key = JSON.stringify([cfg, scr, stage, fix, bare, tab]);
+    // (the switch between floors is not drawn here, but its space is kept: the plan is as large as on the dashboard)
+    const key = JSON.stringify([cfg, scr, stage, fix, bare, tab, this._fls?.length > 1]);
     if (key !== this._liveKey) {
       this._liveKey = key;
       card.style.width = `${scr.w}px`;
-      card.setEditorView(cfg, { w: scr.w, h: scr.h, stage, fix, bare, tab });
+      card.setEditorView(cfg, { w: scr.w, h: scr.h, stage, fix, bare, tab, floors: !fix && this._fls?.length > 1 });
     }
     if (card.hass !== lh) card.hass = lh;
     if (card._M && card._tab !== tab && card._M.layers.some((l) => l.id === tab)) { card._tab = tab; card._applyTab(true); }

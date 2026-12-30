@@ -520,11 +520,12 @@ class GfcEditor extends HTMLElement {
     this._area = area;
     // a layer without devices (departures) only shows in the layers step – building the plan or placing devices needs the plan
     const tab = !VIEW_TYPES.includes(this._layerSel) || (this._tool === 'layers' && !bare) ? this._layerSel : this._layerDefs().find((L) => !L.noDevices)?.id || 'light';
-    const key = JSON.stringify([cfg, scr, stage, fix, bare, tab]);
+    // (the switch between floors is not drawn here, but its space is kept: the plan is as large as on the dashboard)
+    const key = JSON.stringify([cfg, scr, stage, fix, bare, tab, this._fls?.length > 1]);
     if (key !== this._liveKey) {
       this._liveKey = key;
       card.style.width = `${scr.w}px`;
-      card.setEditorView(cfg, { w: scr.w, h: scr.h, stage, fix, bare, tab });
+      card.setEditorView(cfg, { w: scr.w, h: scr.h, stage, fix, bare, tab, floors: !fix && this._fls?.length > 1 });
     }
     if (card.hass !== lh) card.hass = lh;
     if (card._M && card._tab !== tab && card._M.layers.some((l) => l.id === tab)) { card._tab = tab; card._applyTab(true); }
