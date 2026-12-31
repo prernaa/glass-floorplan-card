@@ -42,10 +42,59 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(label, box));
   },
 
+  /* a slider for an angle in `o[key]` (degrees, 0 = upright); the number beside it turns it upright again */
+  _rotField(I, o, key) {
+    const box = mk('div', 'esize'), rg = mk('input', 'erange'), b = mk('button');
+    rg.type = 'range'; rg.min = '-180'; rg.max = '180'; rg.step = '5';
+    rg.setAttribute('aria-label', t('ed_iconRot'));
+    b.title = t('ed_sizeReset');
+    const show = () => { const v = rotDeg(o[key]), s = v > 180 ? v - 360 : v; rg.value = String(s); b.textContent = `${s}°`.replace('-', '−'); b.classList.toggle('own', !!s); };
+    let snapped = false;
+    rg.addEventListener('input', () => {
+      if (!snapped) { this._snap(); snapped = true; }
+      if (+rg.value) o[key] = +rg.value; else delete o[key];
+      const s = +rg.value; b.textContent = `${s}°`.replace('-', '−'); b.classList.toggle('own', !!s);
+      this._draw();
+    });
+    rg.addEventListener('change', () => { snapped = false; });
+    b.addEventListener('click', () => { if (o[key] != null) { this._change(() => { delete o[key]; }, { keepSel: true, panel: false }); show(); } });
+    show();
+    box.append(rg, b);
+    I.append(this._fieldEl(t('ed_iconRot'), box));
+  },
+  /* a color in `o[key]`: the usual one (`dflt`: a color, or '' with its name `auto`), the swatches or any other */
+  _colorField(I, label, o, key, dflt, auto) {
+    const cur = hexCol(o[key]) || dflt, row = mk('div', 'eswatch');
+    const set = (v) => this._change(() => { if (v === dflt) delete o[key]; else o[key] = v; }, { keepSel: true });
+    if (!dflt) {
+      const b = mk('button', cur ? 'auto' : 'auto act', `<span>${esc(auto)}</span>`);
+      b.addEventListener('click', () => set(''));
+      row.append(b);
+    }
+    for (const col of ROOM_ICON_COLORS) {
+      const b = mk('button', col === cur ? 'act' : '');
+      b.style.background = col;
+      b.setAttribute('aria-label', col);
+      b.addEventListener('click', () => set(col));
+      row.append(b);
+    }
+    const own = mk('input');
+    own.type = 'color'; own.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#8e8e93';
+    own.className = !cur || ROOM_ICON_COLORS.includes(cur) ? '' : 'act';
+    own.setAttribute('aria-label', label);
+    own.addEventListener('change', () => set(own.value));
+    row.append(own);
+    I.append(this._fieldEl(label, row));
+  },
+
   /* where the live card shows a room's name and icon (without the line under them) */
-  _labelBox(i) {
+  _labelBox(i, n) {
+    if (n != null) {
+      const id = this._card?._M?.rooms[i]?.id;
+      return id == null ? null : this._cardBox(this._card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rwm[data-n="${CSS.escape(String(n))}"]`));
+    }
     const card = this._card, id = card?._M?.rooms[i]?.id, el = id != null && card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rl b`)
-      , mark = el && !el.textContent && el.closest('.room').querySelector('.rwm');
+      , mark = el && !el.textContent && el.closest('.room').querySelector('.rwm[data-n="m"]');
     if (mark) { const b = this._cardBox(mark); return b && b[3] > b[1] ? b : null; }
     if (!el) return null;
     const q = document.createRange();
@@ -54,12 +103,18 @@ Object.assign(GfcEditor.prototype, {
     return b && b[3] > b[1] ? b : null;
   },
   /* the middle of a room's name to a point of the plan; it snaps to the middle of the room and to buttons (⌥ / Alt: freely) */
-  _moveLabel(i, pt, free) {
+  /* the icons of a room with a place of their own ('m': the first one, beside a name) */
+  _markKeys(r) {
+    const both = r.icon && r.label_mode !== 'icon' && r.label_mode !== 'name' && String(r.name ?? '').trim() && roomIconStyle(this._c) === 'watermark';
+    return [...(both ? ['m'] : []), ...(r.icons || []).map((_, n) => n)];
+  },
+  _moveLabel(i, pt, free, n) {
     const r = this._c.rooms[i], R = r.rect, B = bboxOf([R, ...(r.parts || [])]);
     const raw = [clamp(pt[0], B[0], B[2]), clamp(pt[1], B[1], B[3])], sn = free ? null : this._mkSnap(raw);
     if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
     const f = (v, a, b) => +((v - a) / (b - a)).toFixed(3);
-    r.label = [f(sn?.x ?? raw[0], R[0], R[2]), f(sn?.y ?? raw[1], R[1], R[3])];
+    const at = [f(sn?.x ?? raw[0], R[0], R[2]), f(sn?.y ?? raw[1], R[1], R[3])];
+    if (n == null) r.label = at; else if (n === 'm') r.icon_at = at; else if (r.icons?.[n]) r.icons[n].at = at;
   },
 
   /* the room's name / icon: one of nine places as seen in this view (a turned phone plan turns them), and sizes */
@@ -84,7 +139,6 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_labelPosHelp'))}</p>`));
     if (dir) I.append(this._el(`<p class="small">${esc(t('ed_labelPosTurned'))}</p>`));
     if (!only) this._sizeField(I, t('ed_labelSize'), r, 'label_size', sizeOf(c.label_size));
-    if (r.icon && r.label_mode !== 'name') this._sizeField(I, t('ed_iconSize'), r, 'icon_size', sizeOf(c.icon_size));
     I.append(this._el(`<p class="small">${esc(t('ed_sizeRoomHelp'))}</p>`));
   },
 
@@ -99,34 +153,23 @@ Object.assign(GfcEditor.prototype, {
 
 /* The look of the room icons, so they are not mistaken for the round buttons of the lights and devices */
 Object.assign(STR.en, {
+  ed_roomIcons: 'Icons in this room', ed_iconAdd: 'Add icon', ed_iconRemove: 'Remove this icon', ed_iconRot: 'Rotation', ed_iconColor: 'Color', ed_colorAuto: 'As in settings', ed_ricGray: 'Gray', ed_iconDrag: 'Drag to move the icon · tap for its settings',
+  ed_iconsHelp: 'Add as many as you like and drag each one on the plan. Added icons lie on the floor of the room, behind lights and devices. The color for all rooms: Settings.',
   ed_ricLook: 'Look of room icons', ed_ric_sign: 'Sign', ed_ric_color: 'Color', ed_ric_plain: 'Plain', ed_ric_watermark: 'Background', ed_ricColor: 'Color of room icons',
-  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before. Background: large and gray on the floor of the room, behind its lights and devices.',
+  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before. Background: large and gray, or in a color, on the floor of the room, behind its lights and devices.',
 });
 Object.assign(STR.de, {
+  ed_roomIcons: 'Symbole in diesem Raum', ed_iconAdd: 'Symbol dazu', ed_iconRemove: 'Dieses Symbol entfernen', ed_iconRot: 'Drehung', ed_iconColor: 'Farbe', ed_colorAuto: 'Wie eingestellt', ed_ricGray: 'Grau', ed_iconDrag: 'Ziehen = Symbol verschieben · antippen = Einstellungen',
+  ed_iconsHelp: 'Beliebig viele, jedes lässt sich auf dem Plan ziehen. Weitere Symbole liegen auf dem Boden des Raums, hinter Lichtern und Geräten. Die Farbe für alle Räume: Einstellungen.',
   ed_ricLook: 'Aussehen der Raumsymbole', ed_ric_sign: 'Schild', ed_ric_color: 'Farbig', ed_ric_plain: 'Schlicht', ed_ric_watermark: 'Hintergrund', ed_ricColor: 'Farbe der Raumsymbole',
-  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher. Hintergrund: groß und grau auf dem Boden des Raums, hinter Lichtern und Geräten.',
+  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher. Hintergrund: groß und grau oder farbig auf dem Boden des Raums, hinter Lichtern und Geräten.',
 });
 Object.assign(GfcEditor.prototype, {
   _roomIconLook(I, c) {
-    const look = roomIconStyle(c), cur = c.room_icon_color || ROOM_ICON_COLORS[0];
+    const look = roomIconStyle(c);
     I.append(this._fieldEl(t('ed_ricLook'), this._segEl(ROOM_ICON_STYLES.map((k) => [k, t(`ed_ric_${k}`)]), look, (v) => this._change(() => { if (v === ROOM_ICON_STYLES[0]) delete c.room_icon_style; else c.room_icon_style = v; }))));
-    if (look === 'sign' || look === 'color') {
-      const row = mk('div', 'eswatch');
-      for (const col of ROOM_ICON_COLORS) {
-        const b = mk('button', col === cur ? 'act' : '');
-        b.style.background = col;
-        b.setAttribute('aria-label', col);
-        b.addEventListener('click', () => this._change(() => { if (col === ROOM_ICON_COLORS[0]) delete c.room_icon_color; else c.room_icon_color = col; }));
-        row.append(b);
-      }
-      const own = mk('input');
-      own.type = 'color'; own.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : ROOM_ICON_COLORS[0];
-      own.className = ROOM_ICON_COLORS.includes(cur) ? '' : 'act';
-      own.setAttribute('aria-label', t('ed_ricColor'));
-      own.addEventListener('change', () => this._change(() => { c.room_icon_color = own.value; }));
-      row.append(own);
-      I.append(this._fieldEl(t('ed_ricColor'), row));
-    }
+    if (look === 'watermark') this._colorField(I, t('ed_ricColor'), c, 'room_icon_color', '', t('ed_ricGray'));
+    else if (look !== 'plain') this._colorField(I, t('ed_ricColor'), c, 'room_icon_color', ROOM_ICON_COLORS[0]);
     I.append(this._el(`<p class="small">${esc(t('ed_ricHelp'))}</p>`));
   },
 });

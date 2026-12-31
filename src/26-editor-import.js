@@ -30,6 +30,7 @@ function readPlanData(o) {
     if (r.area) room.area = String(r.area);
     if ((labelPos(r.label) && r.label !== 'top') || labelAt(r, rect)) room.label = r.label;
     for (const k of ['label_size', 'icon_size']) if (+r[k] > 0) room[k] = +r[k];
+    for (const k of ['icon', 'label_mode', 'icon_rotation', 'icon_color', 'icon_at', 'icons']) if (r[k] != null) room[k] = r[k];
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
     if (furn.length) room.furniture = furn;
     return room;

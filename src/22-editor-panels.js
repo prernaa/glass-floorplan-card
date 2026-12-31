@@ -1041,27 +1041,70 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_mdiHelp'))}</p>`));
   },
 
-  /* a symbol for the room – beside its name or instead of it */
+  /* symbols for the room: the first one beside its name or instead of it, more of them on its floor */
   _roomIconFields(I, r) {
-    const setIcon = (v) => this._change(() => { if (v) r.icon = v; else { delete r.icon; delete r.label_mode; } }, { keepSel: true });
-    const inp = this._inp(r.icon || '', () => {}, { placeholder: 'mdi:sofa' });
+    const more = Array.isArray(r.icons) ? r.icons : [];
+    let n = this._ricSel?.id === r.id ? this._ricSel.n : -1;
+    if (!more[n]) n = -1;
+    const x = more[n], keep = { keepSel: true }, pick = (k) => { this._ricSel = { id: r.id, n: k }; };
+    // which one: the first, the others, a new one
+    const row = mk('div', 'echips');
+    const tab = (k, ic) => {
+      const b = mk('button', `echip${k === n ? ' act' : ''}`, `${ic ? this._iconHtml(ic) : ''}<span>${k + 2}</span>`);
+      b.setAttribute('aria-pressed', String(k === n));
+      b.addEventListener('click', () => { pick(k); this._panel(); });
+      row.append(b);
+    };
+    if (r.icon || more.length) {
+      tab(-1, r.icon);
+      more.forEach((k, m) => tab(m, k.icon));
+      const add = mk('button', 'echip', `<span>+ ${esc(t('ed_iconAdd'))}</span>`);
+      add.addEventListener('click', () => this._change(() => {
+        // a free place: beside the ones that are there
+        const spots = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.75, 0.25], [0.25, 0.75]];
+        const used = [r.label, r.icon_at, ...more.map((k) => k.at)].filter((p) => Array.isArray(p));
+        const far = (p) => Math.min(9, ...used.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+        const at = spots.slice(r.icon && !used.length ? 1 : 0).sort((a, b) => far(b) - far(a))[0];
+        r.icons = [...more, { icon: r.icon || 'sofa', at }];
+        pick(more.length);
+      }, keep));
+      row.append(add);
+      I.append(this._fieldEl(t('ed_roomIcons'), row));
+    }
+    const cur = (x ? x.icon : r.icon) || '';
+    const drop = () => { r.icons = more.filter((k) => k !== x); if (!r.icons.length) delete r.icons; pick(-1); };
+    const setIcon = (v) => this._change(() => {
+      if (x) { if (v) x.icon = v; else drop(); return; }
+      if (v) r.icon = v; else for (const k of ['icon', 'label_mode', 'icon_at', 'icon_rotation', 'icon_color']) delete r[k];
+    }, keep);
+    const inp = this._inp(cur, () => {}, { placeholder: 'mdi:sofa' });
     inp.addEventListener('change', () => setIcon(inp.value.trim()));
     I.append(this._fieldEl(t('ed_roomIcon'), inp));
     const chips = mk('div', 'echips');
     chips.style.marginTop = '8px';
     for (const k of ROOM_ICONS) {
-      const b = mk('button', `echip${r.icon === k ? ' done' : ''}`, icon(k));
+      const b = mk('button', `echip${cur === k ? ' done' : ''}`, icon(k));
       b.title = k;
-      b.addEventListener('click', () => setIcon(r.icon === k ? '' : k));
+      b.addEventListener('click', () => { if (x && cur === k) return; setIcon(cur === k ? '' : k); });
       chips.append(b);
     }
     I.append(chips);
     I.append(this._el(`<p class="small">${esc(t('ed_roomIconHelp'))}</p>`));
-    if (r.icon) {
+    if (r.icon && !x) {
       const v = ['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both';
       I.append(this._fieldEl(t('ed_roomShow'), this._segEl([['name', t('ed_show_name')], ['icon', t('ed_show_icon')], ['both', t('ed_show_both')]], v,
-        (x) => this._change(() => { if (x === 'both') delete r.label_mode; else r.label_mode = x; }, { keepSel: true }))));
+        (y) => this._change(() => { if (y === 'both') delete r.label_mode; else r.label_mode = y; }, keep))));
     }
+    if (!x && (!r.icon || r.label_mode === 'name')) return;
+    this._sizeField(I, t('ed_iconSize'), x || r, x ? 'size' : 'icon_size', sizeOf(this._c.icon_size));
+    this._rotField(I, x || r, x ? 'rotation' : 'icon_rotation');
+    this._colorField(I, t('ed_iconColor'), x || r, x ? 'color' : 'icon_color', '', t('ed_colorAuto'));
+    if (x) {
+      const b = this._btn(`${icon('close')}<span>${esc(t('ed_iconRemove'))}</span>`, 'wide', () => this._change(drop, keep));
+      b.style.margin = '4px 0 10px';
+      I.append(b);
+    }
+    I.append(this._el(`<p class="small">${esc(t('ed_iconsHelp'))}</p>`));
   },
 
   /* a built-in tile switched off from its own settings (on again under Tiles) */

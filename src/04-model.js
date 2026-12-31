@@ -207,6 +207,10 @@ function roomIconVars(cfg) {
   // --rcf on the sign, --rcl / --rcd: the icon alone, on the dark / light look
   return `--rc:rgb(${c.join(',')});--rcf:${relLum(c) > 0.45 ? '#1c1c1e' : '#fff'};--rcl:rgb(${mix(255, 0.35)});--rcd:rgb(${mix(0, 0.15)});`;
 }
+const hexCol = (v) => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v || '') ? v : null);
+const rotDeg = (v) => (Number.isFinite(+v) ? ((Math.round(+v) % 360) + 360) % 360 : 0);
+/* the color of an icon on the room's floor: its own, the one from the settings (look `watermark`), else gray (null) */
+const markColor = (cfg, own) => hexCol(own) || (roomIconStyle(cfg) === 'watermark' ? hexCol(cfg?.room_icon_color) : null);
 /* a size factor: 1 = normal */
 const sizeOf = (v, dflt = 1) => (+v > 0 ? clamp(+v, 0.5, 3) : dflt);
 /* Own tiles: a few values (the first one large), buttons like the devices on the plan, or any Home Assistant card in a
@@ -325,7 +329,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); if (r.iat) r.iat = P(r.iat); for (const k of r.marks) k.at = P(k.at); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -397,7 +401,11 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     const lm = r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name';
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
-      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize), m2: +r.m2 || null,
+      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize),
+      ir: rotDeg(r.icon_rotation), ic: hexCol(r.icon_color), iat: labelAt({ label: r.icon_at }, rect),
+      // more icons on the floor of the room: [{ icon, at: [x, y] (a share of the room, like `label`), size, rotation, color }]
+      marks: (Array.isArray(r.icons) ? r.icons : []).map((k, n) => (k?.icon ? { n, icon: k.icon, at: labelAt({ label: k.at }, rect) || center(rect), k: sizeOf(k.size, iconSize), rot: rotDeg(k.rotation), color: k.color } : null)).filter(Boolean),
+      m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });

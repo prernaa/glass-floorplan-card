@@ -692,6 +692,11 @@ class GfcEditor extends HTMLElement {
     if (tool === 'devices' || (tool === 'rooms' && sel?.t === 'room' && !sel.quiet && !sel.fresh && !this._showUl() && !this._multiOn())) c.rooms.forEach((r, i) => {
       const b = (tool === 'devices' || sel.i === i) && this._labelBox(i);
       if (b) html += `<div class="elab" data-k="lab" data-i="${i}" style="${pxBox([b[0] - 5, b[1] - 3, b[2] + 5, b[3] + 3])}" title="${esc(t('ed_labelDrag'))}"></div>`;
+      // the icons on its floor (the first one only beside a name – alone it is the label itself)
+      if (tool === 'devices' || sel.i === i) for (const n of this._markKeys(r)) {
+        const q = this._labelBox(i, n);
+        if (q) html += `<div class="elab" data-k="lab" data-i="${i}" data-n="${n}" style="${pxBox(q)}" title="${esc(t('ed_iconDrag'))}"></div>`;
+      }
     });
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
@@ -941,8 +946,8 @@ class GfcEditor extends HTMLElement {
       return;
     }
     if (k === 'lab') {
-      const i = +el.dataset.i, b = this._labelBox(i);
-      this._d = { ...base, mode: 'move-lab', i, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
+      const i = +el.dataset.i, n = el.dataset.n, b = this._labelBox(i, n);
+      this._d = { ...base, mode: 'move-lab', i, n, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
       return;
     }
     if (k === 'mk') {
@@ -1075,7 +1080,7 @@ class GfcEditor extends HTMLElement {
       if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
     } else if (d.mode === 'move-lab') {
-      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey);
+      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey, d.n);
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
       const q = this._pt(e, true), o = d.orig, w = o[2] - o[0], h = o[3] - o[1], rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
@@ -1138,7 +1143,7 @@ class GfcEditor extends HTMLElement {
     if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
-    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) this._select({ t: 'room', i: d.i }, 'rooms'); return; }
+    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) { if (d.n != null) this._ricSel = { id: this._c.rooms[d.i]?.id, n: d.n === 'm' ? -1 : +d.n }; this._select({ t: 'room', i: d.i }, 'rooms'); } return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
     if (d.mode === 'draw') {
       const R = this._drawRect;
@@ -1702,7 +1707,7 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.icons?.length) delete r.icons; if (!r.helpers?.length) delete r.helpers; }
   if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];

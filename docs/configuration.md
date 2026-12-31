@@ -189,6 +189,11 @@ rooms:
     label_size: 1.2       # font size of this room's name (1 = normal, 0.5 – 3)
     icon_size: 1.5        # size of this room's icon
     icon: sofa            # optional: a glass symbol or mdi:… icon beside or instead of the name
+    icon_rotation: 90     # turns the icon (degrees, clockwise)
+    icon_color: "#7a5af0" # color of this room's icon (otherwise room_icon_color)
+    icon_at: [0.5, 0.5]   # look watermark, icon and name: the icon's own place
+    icons:                # more icons on the floor of the room, behind its lights and devices
+      - { icon: mdi:television, at: [0.8, 0.2], size: 0.8, rotation: -90, color: "#4a9150" }
     label_mode: both      # name | icon | both (default both when an icon is set)
     furniture:
       - [70, 580, 290, 652, sofa]      # x1, y1, x2, y2, kind
@@ -261,7 +266,7 @@ theme: dark                # dark (default) | light | auto (follows Home Assista
 light_scenes: true         # Golden hours / Relax buttons for rooms with a "… Daylight" script; false = none
 room_light_status: false   # hides "3 on" / "Off" under room names on the Lights layer
 room_icon_style: sign      # look of the room icons: sign (default, a square colored sign) | color (only the icon) | plain | watermark (large and gray, behind the devices)
-room_icon_color: "#2a9d8f" # its color
+room_icon_color: "#2a9d8f" # its color (watermark: gray without it)
 label_size: 1.1            # font size of all room names; icon_size: the room icons; button_size: the lights and devices
 icon_size: 1.2             # (1 = normal, 0.5 – 3; a room's own label_size / icon_size wins)
 button_size: 1.2
