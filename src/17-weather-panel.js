@@ -8,6 +8,8 @@ const STYLES_W = `
 .wxpan.pressed { transform: scale(.96); }
 .wxpan .wi { display: grid; font-size: 21px; }
 .wxpan b { font-size: 17px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; padding-left: .1em; }
+.wxpan.sunny .wi { --ip: rgb(255, 204, 51); color: rgb(255, 204, 51); }
+.lt .wxpan.sunny .wi { --ip: rgb(245, 176, 0); color: rgb(245, 176, 0); }
 .wxpan .hl { display: grid; margin-top: 3px; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .wxpan .hl span:last-child { color: var(--t2); }
 .lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .56), rgba(255, 255, 255, .4)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 0 0 1px rgba(0, 0, 0, .06), 0 4px 14px rgba(30, 40, 60, .12); }
@@ -66,6 +68,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     el.dataset.k = key;
     const deg = (v) => `${Math.round(v)}°`;
     el.querySelector('.wi').innerHTML = icon(this._wxIcon(w?.state));
+    el.classList.toggle('sunny', w?.state === 'sunny');
     el.querySelector('b').textContent = now != null ? deg(now) : '–';
     // the temperature now may already be past the forecast
     const vals = td ? [+td.temperature, +(td.templow ?? td.temperature), ...(now != null ? [now] : [])] : [];

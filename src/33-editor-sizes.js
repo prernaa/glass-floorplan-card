@@ -44,7 +44,9 @@ Object.assign(GfcEditor.prototype, {
 
   /* where the live card shows a room's name and icon (without the line under them) */
   _labelBox(i) {
-    const card = this._card, id = card?._M?.rooms[i]?.id, el = id != null && card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rl b`);
+    const card = this._card, id = card?._M?.rooms[i]?.id, el = id != null && card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rl b`)
+      , mark = el && !el.textContent && el.closest('.room').querySelector('.rwm');
+    if (mark) { const b = this._cardBox(mark); return b && b[3] > b[1] ? b : null; }
     if (!el) return null;
     const q = document.createRange();
     q.selectNodeContents(el);
@@ -97,18 +99,18 @@ Object.assign(GfcEditor.prototype, {
 
 /* The look of the room icons, so they are not mistaken for the round buttons of the lights and devices */
 Object.assign(STR.en, {
-  ed_ricLook: 'Look of room icons', ed_ric_sign: 'Sign', ed_ric_color: 'Color', ed_ric_plain: 'Plain', ed_ricColor: 'Color of room icons',
-  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before.',
+  ed_ricLook: 'Look of room icons', ed_ric_sign: 'Sign', ed_ric_color: 'Color', ed_ric_plain: 'Plain', ed_ric_watermark: 'Background', ed_ricColor: 'Color of room icons',
+  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before. Background: large and gray on the floor of the room, behind its lights and devices.',
 });
 Object.assign(STR.de, {
-  ed_ricLook: 'Aussehen der Raumsymbole', ed_ric_sign: 'Schild', ed_ric_color: 'Farbig', ed_ric_plain: 'Schlicht', ed_ricColor: 'Farbe der Raumsymbole',
-  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher.',
+  ed_ricLook: 'Aussehen der Raumsymbole', ed_ric_sign: 'Schild', ed_ric_color: 'Farbig', ed_ric_plain: 'Schlicht', ed_ric_watermark: 'Hintergrund', ed_ricColor: 'Farbe der Raumsymbole',
+  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher. Hintergrund: groß und grau auf dem Boden des Raums, hinter Lichtern und Geräten.',
 });
 Object.assign(GfcEditor.prototype, {
   _roomIconLook(I, c) {
     const look = roomIconStyle(c), cur = c.room_icon_color || ROOM_ICON_COLORS[0];
     I.append(this._fieldEl(t('ed_ricLook'), this._segEl(ROOM_ICON_STYLES.map((k) => [k, t(`ed_ric_${k}`)]), look, (v) => this._change(() => { if (v === ROOM_ICON_STYLES[0]) delete c.room_icon_style; else c.room_icon_style = v; }))));
-    if (look !== 'plain') {
+    if (look === 'sign' || look === 'color') {
       const row = mk('div', 'eswatch');
       for (const col of ROOM_ICON_COLORS) {
         const b = mk('button', col === cur ? 'act' : '');

@@ -1,7 +1,9 @@
 /* ================================================================== Light mode (theme: light, or auto with a light Home Assistant theme)
- * The same glass, frosted white on a pale background: text and edges turn dark, lamp light stays warm. */
+ * The same glass, frosted white on the dashboard's own background (a pale one of its own in the editor and in the departures views): text and edges turn dark, lamp light stays warm. */
 const STYLES_L = `
 .root.lt { --ip: rgba(28, 28, 30, .74); --t1: #1c1c1e; --t2: rgba(60, 60, 67, .66); --t3: rgba(60, 60, 67, .42); background: #e9ebf0; color: var(--t1); }
+.root.lt:not(.ev):not([data-type^="departures"]) { background: none; }
+.root.lt:not(.ev):not([data-type^="departures"]) .bg { display: none; }
 .lt ha-icon, .lt ha-state-icon { color: rgba(28, 28, 30, .78); }
 .lt .bg .g1, .lt .bg .g2 { filter: saturate(.8) brightness(1.5); opacity: calc(var(--warm) * .45); }
 .lt .bg .g3 { opacity: .25; }
@@ -15,7 +17,7 @@ const STYLES_L = `
 
 .lt .room { background: linear-gradient(165deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .66) 55%, rgba(255, 255, 255, .6)), rgba(255, 255, 255, .4);
   box-shadow: 0 calc(8 * var(--u)) calc(26 * var(--u)) rgba(30, 40, 60, .08); }
-.lt .room::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.lt .room::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1), inset 0 1px 0 rgba(255, 255, 255, .9); }
 .lt .room:hover::after { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); }
 .lt .room.lit { background: linear-gradient(165deg, rgba(255, 250, 240, .92), rgba(255, 244, 226, .72)), rgba(255, 255, 255, .4);
   box-shadow: 0 0 calc(26 * var(--u)) rgba(var(--lc), .22), 0 calc(8 * var(--u)) calc(26 * var(--u)) rgba(30, 40, 60, .08); }

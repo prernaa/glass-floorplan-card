@@ -186,6 +186,14 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .ri-sign .rl b .rli ha-icon, .ri-color .rl b .rli ha-icon { color: inherit; }
 /* the name / icon put elsewhere (label: top right, center …): --lay / --lah / --lta = up-down, left-right, text */
 .room { --li: calc(16 * var(--u)); --lo: calc(8 * var(--u)); --lt: calc(13 * var(--u)); --ld: calc(14 * var(--u)); }
+/* watermark: large, gray, behind the name and the devices. It follows the label in a room without a name on it, but stays
+ * inside the room; beside a name it is in the middle */
+.room > .rwm { --s: min(calc(min(86cqmin, calc(165 * var(--u))) * var(--ri, 1)), 92cqw, 92cqh); position: absolute; z-index: 1; display: grid; place-items: center; pointer-events: none;
+  left: clamp(calc(var(--s) / 2 + 2px), calc(var(--wx, .5) * 100cqw), calc(100cqw - var(--s) / 2 - 2px)); top: clamp(calc(var(--s) / 2 + 2px), calc(var(--wy, .5) * 100cqh), calc(100cqh - var(--s) / 2 - 2px));
+  width: var(--s); height: var(--s); transform: translate(-50%, -50%); font-size: var(--s); line-height: 1; color: rgb(235, 235, 245); opacity: .2; }
+.lt .room > .rwm { color: rgb(60, 60, 67); opacity: .2; }
+.room > .rwm .ic, .room > .rwm ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; --ip: currentColor; }
+.ri-watermark .room.ico .rl { z-index: 3; }
 .room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
   display: flex; flex-direction: column; align-items: stretch; justify-content: var(--lay); text-align: var(--lta); }
 .room.lp.ll .rl { left: calc(var(--li) + var(--lx, 0%)); }

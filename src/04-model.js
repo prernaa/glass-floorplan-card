@@ -196,8 +196,9 @@ const roomPos = (r, iconOnly) => (r.label === 'top' || (iconOnly && r.label === 
 const labelAt = (r, rect) => (Array.isArray(r.label) && r.label.length === 2 && r.label.every(Number.isFinite)
   ? [rect[0] + r.label[0] * (rect[2] - rect[0]), rect[1] + r.label[1] * (rect[3] - rect[1])] : null);
 /* The look of the room icons (`room_icon_style`, `room_icon_color`): a square sign in a color, unlike the round buttons of
- * the lights; only the icon in that color; or plain. Yellow and blue are left to lights and devices that are on. */
-const ROOM_ICON_STYLES = ['sign', 'color', 'plain'];
+ * the lights; only the icon in that color; plain; or `watermark`: large and gray on the room's floor, behind
+ * its name and devices. Yellow and blue are left to lights and devices that are on. */
+const ROOM_ICON_STYLES = ['sign', 'color', 'plain', 'watermark'];
 const ROOM_ICON_COLORS = ['#2a9d8f', '#7a5af0', '#c2508f', '#c0563a', '#4a9150', '#64707f'];
 const roomIconStyle = (cfg) => (ROOM_ICON_STYLES.includes(cfg?.room_icon_style) ? cfg.room_icon_style : 'sign');
 function roomIconVars(cfg) {
