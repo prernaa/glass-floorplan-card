@@ -777,7 +777,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     for (const it of items) {
       if (it.sep) { m.append(mk('div', 'msep')); continue; }
       if (it.head) { m.append(mk('div', 'mh', esc(it.head))); continue; }
-      if (it.note) { m.append(mk('div', 'mnote', esc(it.note))); continue; }
+      if (it.note) { m.append(mk('div', `mnote${it.main ? ' main' : ''}`, esc(it.note))); continue; }
       if (it.ask) { m.append(mk('div', 'mask', esc(it.ask))); continue; }
       if (it.seg) {
         const s = mk('div', 'mseg', `<i class="knob"></i>${it.seg.options.map((o) => `<button data-v="${esc(o.v)}">${esc(o.t)}</button>`).join('')}`);

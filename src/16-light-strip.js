@@ -1,7 +1,7 @@
 /* ================================================================== Light strips on the plan (see 04e): button, scene menu */
 Object.assign(GlassFloorplanCard.prototype, {
   _stripHtml(e, open) {
-    return `${open(`lamp wide${this._M.rot ? ' up' : ''}`, 'light').replace(' style="', ` style="--w:${(e.width / this._M.D).toFixed(1)};`)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}<i class="wic">${this._iconHtml(e.icon || 'strip')}</i><span class="wtx"><b>${esc(this._name(e))}</b><small></small></span></button>`;
+    return `${open(`lamp wide${this._M.rot ? ' up' : ''}`, 'light').replace(' style="', ` style="--w:${(e.width / this._M.D).toFixed(1)};`)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}<i class="wic">${this._iconHtml(e.icon || 'strip')}</i><span class="wtx"><span><b>${esc(this._name(e))}</b><small></small></span><em hidden></em></span></button>`;
   },
 
   /* the scenes of a strip: { entity, options, current } – from its select entity, else the light's effects */
@@ -32,9 +32,12 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   _updStripEl(e, el) {
     const on = isOn(this._st(e.entity)), cur = on ? this._stripScenes(e).current : null, ic = el.querySelector('.wic'), txt = this._stripText(e);
-    const sm = el.querySelector('.wtx small');
+    const sm = el.querySelector('.wtx small'), em = el.querySelector('.wtx em'), next = txt === t('off') ? this._stripNext(e) : null;
+    // off: a second line with the next time and scene
+    const nx = next ? [next.when, next.scene].filter(Boolean).join(' · ') : '';
+    if (em.textContent !== nx) { em.textContent = nx; em.hidden = !nx; em.parentNode.classList.toggle('two', !!nx); }
     if (sm.textContent !== txt) sm.textContent = txt;
-    el.setAttribute('aria-label', `${this._name(e)}: ${txt}`);
+    el.setAttribute('aria-label', `${this._name(e)}: ${txt}${next ? `. ${next.at ? t('nextOn', next.when, next.scene) : next.when}` : ''}`);
     // (light and dark theme have their own pictures)
     const want = cur ? `${this._root.classList.contains('lt') ? 'l' : 'd'} ${cur}` : '';
     if (ic.dataset.s !== want) { ic.dataset.s = want; ic.innerHTML = cur ? this._sceneIconHtml(cur) : this._iconHtml(e.icon || 'strip'); this._sceneImages(ic); }
@@ -46,9 +49,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const st = this._st(e.entity);
     if (unavailable(st)) { this._toast(t('notReachable', this._name(e))); return; }
     this._hideTip();
-    const on = isOn(st), sc = this._stripScenes(e);
+    const on = isOn(st), sc = this._stripScenes(e), next = on ? null : this._stripNext(e);
     this._openMenu(el, [
       { head: `${this._name(e)} · ${this._stripText(e)}` },
+      ...(next ? [{ main: true, note: next.at ? t('nextOn', next.when, next.scene) : next.when }] : []),
       { label: t(on ? 'turnOff' : 'turnOn'), icon: 'power', onClick: () => this._switchLamp(e, !on) },
       ...(sc.options.length ? [{ label: t(on ? 'changeScene' : 'pickScene'), sub: sc.current ? t(on ? 'sceneNow' : 'sceneLast', sceneParts(sc.current).name) : '', iconHtml: sc.current ? this._sceneIconHtml(sc.current) : icon('sparkle'), keep: true, onClick: () => this._stripSceneMenu(e, el) }] : []),
     ]);

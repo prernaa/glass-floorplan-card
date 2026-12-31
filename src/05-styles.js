@@ -259,6 +259,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: calc(max(12px, calc(17 * var(--u))) * var(--mz, 1)); letter-spacing: -.01em; transition: color .3s; }
 .lamp.wide .wtx b { flex: none; font-weight: 650; }
 .lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
+.lamp.wide .wtx > span { min-width: 0; display: flex; align-items: baseline; gap: .5em; }
+.lamp.wide > .wtx.two { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; }
+.lamp.wide .wtx > * { max-width: 100%; }
+.lamp.wide .wtx em { overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: calc(max(10.5px, calc(15 * var(--u))) * var(--mz, 1)); font-weight: 500; opacity: .72; }
+.lamp.wide .wtx em[hidden] { display: none; }
 .lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
 .lamp.wide.up .wtx small { min-height: 0; }
 .lamp.wide.on > .wic, .lamp.wide.on > .wtx { color: rgba(44, 30, 2, .9); }
@@ -825,6 +830,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   background: rgba(78, 78, 86, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .mfind::placeholder { color: var(--t3); }
 .mnote { padding: 8px 12px 6px; font-size: 12px; line-height: 1.4; color: var(--t3); }
+.mnote.main { padding-top: 0; font-size: 13.5px; color: var(--t2); }
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 
 /* ---------------------------------------------------------------- Toast */
