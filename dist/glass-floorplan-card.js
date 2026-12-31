@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.21';
+const VERSION = '0.6.3-prerna.22';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -8443,6 +8443,14 @@ const STYLES_W = `
 .wxpan .hl { display: grid; margin-top: 3px; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .wxpan .hl span:last-child { color: var(--t2); }
 .lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .56), rgba(255, 255, 255, .4)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), 0 0 0 1px rgba(0, 0, 0, .06), 0 4px 14px rgba(30, 40, 60, .12); }
+/* a phone: small; the phone layout on a wide screen (a wall display, read from across the room): large */
+.wxpan.sm { min-width: 46px; }
+.wxpan.sm b { font-size: 17px; }
+.wxpan.sm .wi { font-size: 21px; }
+.wxpan.big { min-width: 82px; padding: 9px 8px 11px; border-radius: 20px; }
+.wxpan.big .wi { font-size: 36px; }
+.wxpan.big b { font-size: 36px; }
+.wxpan.big .hl { margin-top: 4px; font-size: 20px; line-height: 1.25; }
 .wxpan.away { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* Environment: sensors are square tiles (temperature over humidity, or a value over its name), the thermostat a round dial */
@@ -8505,7 +8513,11 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   /* left, top: the corner of the rooms on screen; the tile stands a little above it */
   _wxPlace(left, top) {
-    if (this._wxEl) Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
+    if (!this._wxEl) return;
+    const wide = this._root.clientWidth >= 600;
+    this._wxEl.classList.toggle('sm', this._m && !wide);
+    this._wxEl.classList.toggle('big', this._m && wide);
+    Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
   },
 });
 
