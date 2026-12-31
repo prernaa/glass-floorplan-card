@@ -549,7 +549,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
-    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    this._wxPlace(sx - S.x * pu, pu);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);

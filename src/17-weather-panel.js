@@ -1,6 +1,6 @@
 /* ================================================================== Today's weather on the plan: now, today's high and low
- * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, in the
- * Environment layer on a phone only (not on tablets, wall displays or computers).
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, level with
+ * the floor buttons, in every layer but the full-size views (departures) – on phones only, not on tablets, wall displays or computers.
  * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
 .wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 46px; padding: 7px 5px 8px; border-radius: 15px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
@@ -55,7 +55,8 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   _wxSync() {
     const phone = Math.min(window.screen.width, window.screen.height) < 600;
-    this._wxEl?.classList.toggle('away', !phone || this._layer()?.type !== 'climate');
+    this._wxEl?.classList.toggle('away', !phone || VIEW_TYPES.includes(this._layer()?.type));
+    this._wxPlace();
   },
 
   _updWxPanel() {
@@ -73,11 +74,21 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the temperature now may already be past the forecast
     const vals = td ? [+td.temperature, +(td.templow ?? td.temperature), ...(now != null ? [now] : [])] : [];
     el.querySelector('.hl').innerHTML = td ? `<span title="${esc(t('wxHigh'))}">${esc(t('wxHigh')[0])} ${deg(Math.max(...vals))}</span><span title="${esc(t('wxLow'))}">${esc(t('wxLow')[0])} ${deg(Math.min(...vals))}</span>` : '';
+    this._wxPlace(); // its width may have changed
   },
 
-  /* left, top: the corner of the rooms on screen; the tile stands a little above it */
-  _wxPlace(left, top) {
-    if (!this._wxEl) return;
-    Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
+  /* Level with the floor buttons, over the middle of the room in the plan's top left corner (of any floor, so it stays put
+   * when the floor changes). x0, pu: the plan's origin and scale on screen. The floor buttons make way where it is tight. */
+  _wxPlace(x0 = this._wxAt?.[0], pu = this._wxAt?.[1]) {
+    const el = this._wxEl, fls = this.$('.fls'), M = this._M;
+    if (!el || pu == null) return;
+    this._wxAt = [x0, pu];
+    const w = el.offsetWidth, W = this._root.clientWidth, B = M.bbox;
+    const col = [...M.rooms.flatMap((r) => r.parts), ...M.ghost].filter((r) => r[0] <= B[0] + 1 && r[1] <= B[1] + 1).sort((a, b) => a[2] - b[2])[0];
+    const left = Math.max(4, col ? x0 + ((col[0] + col[2]) / 2) * pu - w / 2 : x0 + B[0] * pu + 6);
+    Object.assign(el.style, { left: `${left.toFixed(1)}px`, top: `${fls ? fls.offsetTop : 6}px` });
+    if (!fls) return;
+    const fw = fls.offsetWidth, need = el.classList.contains('away') ? 0 : left + w + 6 - (W - fw) / 2;
+    fls.style.left = need > 0 ? `calc(50% + ${Math.min(need, Math.max(0, (W - fw) / 2 - 6)).toFixed(1)}px)` : '';
   },
 });

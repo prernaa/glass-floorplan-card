@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.26';
+const VERSION = '0.6.3-prerna.27';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -3106,7 +3106,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
-    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    this._wxPlace(sx - S.x * pu, pu);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -6152,7 +6152,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    this._wxPlace(sx - S.x * pu, pu);
     const H = Math.max(among ? 0 : avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
@@ -8445,8 +8445,8 @@ Object.assign(GlassFloorplanCard.prototype, {
 });
 
 /* ================================================================== Today's weather on the plan: now, today's high and low
- * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, in the
- * Environment layer on a phone only (not on tablets, wall displays or computers).
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, level with
+ * the floor buttons, in every layer but the full-size views (departures) – on phones only, not on tablets, wall displays or computers.
  * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
 .wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 46px; padding: 7px 5px 8px; border-radius: 15px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
@@ -8501,7 +8501,8 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   _wxSync() {
     const phone = Math.min(window.screen.width, window.screen.height) < 600;
-    this._wxEl?.classList.toggle('away', !phone || this._layer()?.type !== 'climate');
+    this._wxEl?.classList.toggle('away', !phone || VIEW_TYPES.includes(this._layer()?.type));
+    this._wxPlace();
   },
 
   _updWxPanel() {
@@ -8519,12 +8520,22 @@ Object.assign(GlassFloorplanCard.prototype, {
     // the temperature now may already be past the forecast
     const vals = td ? [+td.temperature, +(td.templow ?? td.temperature), ...(now != null ? [now] : [])] : [];
     el.querySelector('.hl').innerHTML = td ? `<span title="${esc(t('wxHigh'))}">${esc(t('wxHigh')[0])} ${deg(Math.max(...vals))}</span><span title="${esc(t('wxLow'))}">${esc(t('wxLow')[0])} ${deg(Math.min(...vals))}</span>` : '';
+    this._wxPlace(); // its width may have changed
   },
 
-  /* left, top: the corner of the rooms on screen; the tile stands a little above it */
-  _wxPlace(left, top) {
-    if (!this._wxEl) return;
-    Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
+  /* Level with the floor buttons, over the middle of the room in the plan's top left corner (of any floor, so it stays put
+   * when the floor changes). x0, pu: the plan's origin and scale on screen. The floor buttons make way where it is tight. */
+  _wxPlace(x0 = this._wxAt?.[0], pu = this._wxAt?.[1]) {
+    const el = this._wxEl, fls = this.$('.fls'), M = this._M;
+    if (!el || pu == null) return;
+    this._wxAt = [x0, pu];
+    const w = el.offsetWidth, W = this._root.clientWidth, B = M.bbox;
+    const col = [...M.rooms.flatMap((r) => r.parts), ...M.ghost].filter((r) => r[0] <= B[0] + 1 && r[1] <= B[1] + 1).sort((a, b) => a[2] - b[2])[0];
+    const left = Math.max(4, col ? x0 + ((col[0] + col[2]) / 2) * pu - w / 2 : x0 + B[0] * pu + 6);
+    Object.assign(el.style, { left: `${left.toFixed(1)}px`, top: `${fls ? fls.offsetTop : 6}px` });
+    if (!fls) return;
+    const fw = fls.offsetWidth, need = el.classList.contains('away') ? 0 : left + w + 6 - (W - fw) / 2;
+    fls.style.left = need > 0 ? `calc(50% + ${Math.min(need, Math.max(0, (W - fw) / 2 - 6)).toFixed(1)}px)` : '';
   },
 });
 
@@ -13872,7 +13883,7 @@ Object.assign(GfcEditor.prototype, {
 
 Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
-  ed_wxPanel: 'Today’s weather on the plan', ed_wxPanelHelp: 'On phones, in the Environment layer: now, today’s high and low, over the top left corner of the plan. Tap it for the forecast.', ed_thermOff: 'Offer “Off” for thermostats',
+  ed_wxPanel: 'Today’s weather on the plan', ed_wxPanelHelp: 'On phones only: now, today’s high and low, over the top left corner of the plan. Tap it for the forecast.', ed_thermOff: 'Offer “Off” for thermostats',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
@@ -13882,7 +13893,7 @@ Object.assign(STR.en, {
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
-  ed_wxPanel: 'Wetter von heute auf dem Plan', ed_wxPanelHelp: 'Auf Handys, in der Klima-Ebene: jetzt, Höchst- und Tiefstwert von heute, über der linken oberen Ecke des Plans. Antippen zeigt die Vorhersage.', ed_thermOff: '„Aus“ für Thermostate anbieten',
+  ed_wxPanel: 'Wetter von heute auf dem Plan', ed_wxPanelHelp: 'Nur auf Handys: jetzt, Höchst- und Tiefstwert von heute, über der linken oberen Ecke des Plans. Antippen zeigt die Vorhersage.', ed_thermOff: '„Aus“ für Thermostate anbieten',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',
