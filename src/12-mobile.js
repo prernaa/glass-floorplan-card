@@ -78,8 +78,9 @@ const STYLES_M = `
 .m .tabs.dock button span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0; }
 .m .tabs.dock .knob { top: 5px; bottom: 5px; left: 0; right: auto; height: auto; width: 0; transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 
-/* in Home Assistant's card preview the bar stays inside the card */
-.m.pv .tabs.dock { position: absolute; bottom: 12px; }
+/* in Home Assistant's card preview and among other cards the bar stays inside the card */
+.m.pv .tabs.dock, .m.among .tabs.dock { position: absolute; bottom: 12px; }
+.m.among .tabs.dock { z-index: 8; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
 .m .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
 .m .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
@@ -145,23 +146,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
     const pad = clamp(Math.round(W * 0.022), 6, 18);
-    const top = this.getBoundingClientRect().top + (window.scrollY || 0);
+    const top = this._topAt = this._pageTop();
     const preview = this._inPreview();
+    // among other cards the layer bar belongs to the card, right under the plan; at the bottom of the screen it would cover the plan
+    const among = !this._ev && !preview && !!this._amongCards();
+    this._root.classList.toggle('among', among);
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, wx = this._wxFit(W - 2 * pad), sy = 4 + (this._flH || 0) + (wx ? wx.add - 4 : 0);
-    // (the weather panel above the plan does not shrink it: the page scrolls)
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy + (wx ? wx.add - 4 : 0) - 6 - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    if (wx) this._wxPlace(wx, sx, sx + sw, (this._flH || 0) + 4);
-    const H = Math.max(avail, gTop + gH + tabsH);
+    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    const H = Math.max(among ? 0 : avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);

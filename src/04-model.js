@@ -425,7 +425,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   // the weather panel beside the plan: `weather_panel: true` or a weather entity
   const wp = cfg.weather_panel, wpe = wp ? (typeof wp === 'string' ? wp : typeof wp === 'object' && wp.entity) || M.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) : null;
   M.wxTile = !!M.weather;
-  M.wxPanel = wpe ? { days: clamp(Math.round(+wp.days || 7), 1, 10) } : null;
+  M.wxPanel = !!wpe;
   if (wpe) M.weather = wpe;
 
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'

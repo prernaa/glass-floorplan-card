@@ -90,6 +90,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._clockT = setInterval(() => this._tick(), 10000);
     if (this._built) {
       this._ro?.observe(this);
+      this._watchTop();
       this._layout();
       this._subscribeForecast();
       this._kickRobot?.();
@@ -103,6 +104,7 @@ class GlassFloorplanCard extends HTMLElement {
     window.removeEventListener('scroll', this._onResize);
     window.removeEventListener('keydown', this._onKey);
     clearInterval(this._clockT);
+    this._topRo?.disconnect();
     this._ro?.disconnect();
     this._unsubscribeForecast();
     cancelAnimationFrame(this._rraf);
@@ -193,6 +195,30 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
+  /* among other cards (a sections, masonry or sidebar view) and not alone on its dashboard tab: the section it is in, or true */
+  _amongCards() {
+    let sec = null;
+    for (let n = this; n; n = n.parentNode || n.host) {
+      const tag = n.localName || '';
+      if (tag === 'hui-section') sec = n;
+      if (tag === 'hui-panel-view') return null;
+      if (tag === 'hui-sections-view' || tag === 'hui-masonry-view' || tag === 'hui-sidebar-view') return sec || true;
+    }
+    return sec;
+  }
+  /* how far down the page the card starts; what stands above it may appear, grow or go away later */
+  _pageTop() { return this.getBoundingClientRect().top + (window.scrollY || 0); }
+  _watchTop() {
+    this._topRo?.disconnect();
+    this._topRo = null;
+    const sec = this._ev ? null : this._amongCards();
+    if (!sec) return;
+    this._topRo = new ResizeObserver(() => this._topMoved());
+    // the other sections: each is a child of the same container, maybe in a wrapper of its own
+    const own = sec === true ? this : sec.parentNode?.children?.length === 1 && sec.parentNode.parentNode?.children ? sec.parentNode : sec;
+    for (const el of own.parentNode?.children || []) if (el !== own) this._topRo.observe(el);
+  }
+  _topMoved() { if (this._root && this._topAt != null && Math.abs(this._pageTop() - this._topAt) > 1) this._layout(); }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -347,7 +373,6 @@ class GlassFloorplanCard extends HTMLElement {
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._wxEl = $('.wxpan');
-    this._wxH = null;
     this._sideEl = $('.side, .mside');
     this._dview = $('.dview');
     this._tview = $('.tview');
@@ -372,6 +397,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._m) this._mobileInit();
     this._ro = new ResizeObserver(() => this._layout());
     this._ro.observe(this);
+    this._watchTop();
     this._layout();
     this._applyTab(false);
     requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
@@ -497,22 +523,17 @@ class GlassFloorplanCard extends HTMLElement {
     const fh = this._flH || 0;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
-      const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
+      const top = ev ? 0 : (this._topAt = this._pageTop());
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
-    // the weather panel above the plan
-    const wx = this._wxFit(W - 2 * padX);
-    if (wx && screen) pu = Math.min(pu, (avail - fh - 2 * padY - wx.add) / S.h);
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const need = Math.round(sh + (wx?.add || 0) + 2 * padY + fh), H = wx && !ev ? Math.max(avail, need) : avail || need;
+    const H = avail || Math.round(sh + 2 * padY + fh);
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
-    // in the middle as without the weather panel; moved only as far as the panel needs
-    if (wx) sy = Math.max(sy, Math.ceil(fh + padY + wx.add));
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -525,7 +546,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
-    if (wx) this._wxPlace(wx, sx + (B[0] - S.x) * pu, sx + (B[2] - S.x) * pu, sy - wx.add);
+    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -1413,6 +1434,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _tick() {
+    if (this._topRo) this._topMoved();
     if (this._hass && this._root) this._updSide();
     // departures count down
     if (this._hass && this._root) this._depShow();

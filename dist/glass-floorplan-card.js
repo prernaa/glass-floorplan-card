@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.18';
+const VERSION = '0.6.3-prerna.19';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -870,7 +870,7 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
   // the weather panel beside the plan: `weather_panel: true` or a weather entity
   const wp = cfg.weather_panel, wpe = wp ? (typeof wp === 'string' ? wp : typeof wp === 'object' && wp.entity) || M.weather || Object.keys(hass?.states || {}).find((k) => k.startsWith('weather.')) : null;
   M.wxTile = !!M.weather;
-  M.wxPanel = wpe ? { days: clamp(Math.round(+wp.days || 7), 1, 10) } : null;
+  M.wxPanel = !!wpe;
   if (wpe) M.weather = wpe;
 
   // all floors share one outline (and so one scale): the rooms of this floor plus the others'
@@ -2636,6 +2636,7 @@ class GlassFloorplanCard extends HTMLElement {
     this._clockT = setInterval(() => this._tick(), 10000);
     if (this._built) {
       this._ro?.observe(this);
+      this._watchTop();
       this._layout();
       this._subscribeForecast();
       this._kickRobot?.();
@@ -2649,6 +2650,7 @@ class GlassFloorplanCard extends HTMLElement {
     window.removeEventListener('scroll', this._onResize);
     window.removeEventListener('keydown', this._onKey);
     clearInterval(this._clockT);
+    this._topRo?.disconnect();
     this._ro?.disconnect();
     this._unsubscribeForecast();
     cancelAnimationFrame(this._rraf);
@@ -2739,6 +2741,30 @@ class GlassFloorplanCard extends HTMLElement {
     }
     return false;
   }
+  /* among other cards (a sections, masonry or sidebar view) and not alone on its dashboard tab: the section it is in, or true */
+  _amongCards() {
+    let sec = null;
+    for (let n = this; n; n = n.parentNode || n.host) {
+      const tag = n.localName || '';
+      if (tag === 'hui-section') sec = n;
+      if (tag === 'hui-panel-view') return null;
+      if (tag === 'hui-sections-view' || tag === 'hui-masonry-view' || tag === 'hui-sidebar-view') return sec || true;
+    }
+    return sec;
+  }
+  /* how far down the page the card starts; what stands above it may appear, grow or go away later */
+  _pageTop() { return this.getBoundingClientRect().top + (window.scrollY || 0); }
+  _watchTop() {
+    this._topRo?.disconnect();
+    this._topRo = null;
+    const sec = this._ev ? null : this._amongCards();
+    if (!sec) return;
+    this._topRo = new ResizeObserver(() => this._topMoved());
+    // the other sections: each is a child of the same container, maybe in a wrapper of its own
+    const own = sec === true ? this : sec.parentNode?.children?.length === 1 && sec.parentNode.parentNode?.children ? sec.parentNode : sec;
+    for (const el of own.parentNode?.children || []) if (el !== own) this._topRo.observe(el);
+  }
+  _topMoved() { if (this._root && this._topAt != null && Math.abs(this._pageTop() - this._topAt) > 1) this._layout(); }
   _wantMobile(W) {
     const l = this._config.layout;
     if (l === 'mobile') return true;
@@ -2893,7 +2919,6 @@ class GlassFloorplanCard extends HTMLElement {
     this._stage = $('.stage');
     this._gcard = $('.gcard');
     this._wxEl = $('.wxpan');
-    this._wxH = null;
     this._sideEl = $('.side, .mside');
     this._dview = $('.dview');
     this._tview = $('.tview');
@@ -2918,6 +2943,7 @@ class GlassFloorplanCard extends HTMLElement {
     if (this._m) this._mobileInit();
     this._ro = new ResizeObserver(() => this._layout());
     this._ro.observe(this);
+    this._watchTop();
     this._layout();
     this._applyTab(false);
     requestAnimationFrame(() => { this._layout(); requestAnimationFrame(() => this._root?.classList.remove('boot')); });
@@ -3043,22 +3069,17 @@ class GlassFloorplanCard extends HTMLElement {
     const fh = this._flH || 0;
     const screen = (this._config.fit !== 'width' || !!ev?.fix) && (!!ev || !this._inPreview());
     if (screen) {
-      const top = ev ? 0 : this.getBoundingClientRect().top + (window.scrollY || 0);
+      const top = ev ? 0 : (this._topAt = this._pageTop());
       avail = ev ? ev.h : Math.max(420, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
-    // the weather panel above the plan
-    const wx = this._wxFit(W - 2 * padX);
-    if (wx && screen) pu = Math.min(pu, (avail - fh - 2 * padY - wx.add) / S.h);
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const need = Math.round(sh + (wx?.add || 0) + 2 * padY + fh), H = wx && !ev ? Math.max(avail, need) : avail || need;
+    const H = avail || Math.round(sh + 2 * padY + fh);
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
-    // in the middle as without the weather panel; moved only as far as the panel needs
-    if (wx) sy = Math.max(sy, Math.ceil(fh + padY + wx.add));
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -3071,7 +3092,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
-    if (wx) this._wxPlace(wx, sx + (B[0] - S.x) * pu, sx + (B[2] - S.x) * pu, sy - wx.add);
+    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);
@@ -3959,6 +3980,7 @@ class GlassFloorplanCard extends HTMLElement {
   }
 
   _tick() {
+    if (this._topRo) this._topMoved();
     if (this._hass && this._root) this._updSide();
     // departures count down
     if (this._hass && this._root) this._depShow();
@@ -6031,8 +6053,9 @@ const STYLES_M = `
 .m .tabs.dock button span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; letter-spacing: 0; }
 .m .tabs.dock .knob { top: 5px; bottom: 5px; left: 0; right: auto; height: auto; width: 0; transition: transform var(--sp-ms) var(--sp), width var(--sp-ms) var(--sp); }
 
-/* in Home Assistant's card preview the bar stays inside the card */
-.m.pv .tabs.dock { position: absolute; bottom: 12px; }
+/* in Home Assistant's card preview and among other cards the bar stays inside the card */
+.m.pv .tabs.dock, .m.among .tabs.dock { position: absolute; bottom: 12px; }
+.m.among .tabs.dock { z-index: 8; }
 /* pop-ups as a floating glass sheet from below (slightly smaller blur radii: just as soft on a phone screen, but cheaper) */
 .m .scrim { -webkit-backdrop-filter: blur(18px) saturate(140%) brightness(.78); backdrop-filter: blur(18px) saturate(140%) brightness(.78); }
 .m .pshell { -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06); backdrop-filter: blur(28px) saturate(200%) brightness(1.06); }
@@ -6098,23 +6121,25 @@ Object.assign(GlassFloorplanCard.prototype, {
     this._safeB = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
     const M = this._M, S = M.stage, D = M.D, B = M.bbox;
     const pad = clamp(Math.round(W * 0.022), 6, 18);
-    const top = this.getBoundingClientRect().top + (window.scrollY || 0);
+    const top = this._topAt = this._pageTop();
     const preview = this._inPreview();
+    // among other cards the layer bar belongs to the card, right under the plan; at the bottom of the screen it would cover the plan
+    const among = !this._ev && !preview && !!this._amongCards();
+    this._root.classList.toggle('among', among);
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, wx = this._wxFit(W - 2 * pad), sy = 4 + (this._flH || 0) + (wx ? wx.add - 4 : 0);
-    // (the weather panel above the plan does not shrink it: the page scrolls)
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy + (wx ? wx.add - 4 : 0) - 6 - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    if (wx) this._wxPlace(wx, sx, sx + sw, (this._flH || 0) + 4);
-    const H = Math.max(avail, gTop + gH + tabsH);
+    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    const H = Math.max(among ? 0 : avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
@@ -8405,38 +8430,18 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
 });
 
-/* ================================================================== Weather panel: now, today's high and low, the next days
- * `weather_panel: true` (or a weather entity, or { entity, days }) – outside the drawn plan, above it and only with the Environment layer: the
- * plan makes room for it there, as far as needed, and has all the space in the other layers. A tap opens the forecast pop-up. */
+/* ================================================================== Today's weather on the plan: now, today's high and low
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan in the Environment layer.
+ * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
-.wxpan { position: absolute; z-index: 7; box-sizing: border-box; padding: 14px 16px; border-radius: 22px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums;
-  background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .28); transition: opacity .3s ease, visibility .3s, transform var(--sp-ms) var(--sp); }
-.wxpan.pressed { transform: scale(.985); }
-.wxpan .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
-.wxpan .wn .wi { display: grid; font-size: 38px; }
-.wxpan .wn .wi .ic { stroke-width: 1.6; }
-.wxpan .wn > b { font-size: 40px; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
-.wxpan .wn .wt { min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--t2); }
-.wxpan .wn .wt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--t1); }
-.wxpan .wd { min-width: 0; }
-.wxpan .wd > div { display: grid; align-items: center; font-size: 14px; font-weight: 600; }
-.wxpan .wd .ic { font-size: 22px; }
-.wxpan .wd .di { display: grid; justify-items: center; }
-.wxpan .wd small { font-size: 10px; font-weight: 600; line-height: 1; color: var(--t2); }
-.wxpan .wd .lo { color: var(--t2); font-weight: 500; }
-/* a day per column */
-.wxpan { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; align-items: center; }
-.wxpan .wd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.wxpan .wd > div { justify-items: center; align-content: start; row-gap: 3px; font-size: 13.5px; }
-.wxpan .wd .hi { order: 1; }
-.wxpan .wd .lo { order: 2; }
-.wxpan.stack { display: block; }
-.wxpan.stack .wd { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .08); }
-.m .wxpan { padding: 11px 13px; border-radius: 18px; }
-.m .wxpan .wn .wi { font-size: 32px; }
-.m .wxpan .wn > b { font-size: 34px; }
-.lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 0 #fff, 0 10px 28px rgba(30, 40, 60, .12); }
-.lt .wxpan.stack .wd { border-top-color: rgba(0, 0, 0, .08); }
+.wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 58px; padding: 7px 8px 8px; border-radius: 16px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
+  background: linear-gradient(160deg, rgba(52, 53, 62, .78), rgba(24, 25, 31, .82)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 6px 18px rgba(0, 0, 0, .32); transition: opacity .3s ease, visibility .3s, transform var(--sp-ms) var(--sp); }
+.wxpan.pressed { transform: scale(.96); }
+.wxpan .wi { display: grid; font-size: 24px; }
+.wxpan b { font-size: 24px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; padding-left: .2em; }
+.wxpan .hl { display: grid; margin-top: 3px; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.wxpan .hl span:last-child { color: var(--t2); }
+.lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .86)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 5px 16px rgba(30, 40, 60, .18); }
 .wxpan.away { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* Environment: sensors are square tiles (temperature over humidity, or a value over its name), the thermostat a round dial */
@@ -8473,74 +8478,35 @@ const STYLES_W = `
 
 Object.assign(GlassFloorplanCard.prototype, {
   _wxPanelHtml() {
-    return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><div class="wn"><span class="wi"></span><b></b><div class="wt"><b></b><span></span></div></div><div class="wd"></div></div>`;
+    return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><span class="wi"></span><b></b><div class="hl"></div></div>`;
   },
   _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
 
   /* only with the Environment layer; without that layer it stays with all but the full-size views */
-  _wxOn() {
-    const type = this._layer()?.type;
-    return !!this._wxEl && (this._M.layers.some((l) => l.type === 'climate') ? type === 'climate' : !VIEW_TYPES.includes(type));
-  },
   _wxSync() {
-    if (!this._wxEl) return;
-    const on = this._wxOn();
-    if (this._wxEl.classList.contains('away') !== on) return;
-    this._wxEl.classList.toggle('away', !on);
-    this._layout();
-  },
-
-  /* the coming days, today first (a forecast may still begin with yesterday) */
-  _wxDays() {
-    const d0 = new Date();
-    d0.setHours(0, 0, 0, 0);
-    return (this._fc.daily || []).filter((d) => new Date(d.datetime) >= d0 && d.temperature != null).slice(0, this._M.wxPanel?.days || 7);
+    const type = this._layer()?.type;
+    this._wxEl?.classList.toggle('away', this._M.layers.some((l) => l.type === 'climate') ? type !== 'climate' : VIEW_TYPES.includes(type));
   },
 
   _updWxPanel() {
     const el = this._wxEl, w = this._hass?.states?.[this._M?.weather];
     if (!el) return;
-    const days = this._wxDays(), now = w && !unavailable(w) ? num({ state: w.attributes.temperature }) : null;
-    const key = JSON.stringify([w?.state, now, days, LANG, this._wxIcon(w?.state)]);
+    const now = w && !unavailable(w) ? num({ state: w.attributes.temperature }) : null, today = new Date().toDateString();
+    const td = (this._fc.daily || []).find((d) => d.temperature != null && new Date(d.datetime).toDateString() === today);
+    const key = JSON.stringify([w?.state, now, td, LANG, this._wxIcon(w?.state)]);
     if (el.dataset.k === key) return;
     el.dataset.k = key;
-    const $ = (s) => el.querySelector(s), deg = (v) => `${Math.round(v)}°`;
-    $('.wi').innerHTML = icon(this._wxIcon(w?.state));
-    $('.wn > b').textContent = now != null ? deg(now) : '–';
-    $('.wt b').textContent = !w || unavailable(w) ? t('offline') : tf(`wx_${w.state}`, w.state);
-    // today's high and low; the temperature now may already be past the forecast
-    const td = days[0] && new Date(days[0].datetime).toDateString() === new Date().toDateString() ? days[0] : null;
-    const span = days.map((d) => ({ d, lo: +(d.templow ?? d.temperature), hi: +d.temperature }));
-    if (td && now != null) { span[0].lo = Math.min(span[0].lo, now); span[0].hi = Math.max(span[0].hi, now); }
-    $('.wt span').textContent = td ? `${t('wxHigh')} ${deg(span[0].hi)} · ${t('wxLow')} ${deg(span[0].lo)}` : days.length ? '' : t('loadingForecast');
-    $('.wd').innerHTML = span.map(({ d, lo: l, hi: h }) => {
-      const name = d === td ? t('today') : new Date(d.datetime).toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', '');
-      const pp = d.precipitation_probability >= 20 ? `<small>${Math.round(d.precipitation_probability)}%</small>` : '';
-      return `<div><span>${esc(name)}</span><span class="di">${icon(this._wxIcon(d.condition, 12))}${pp}</span><span class="lo">${deg(l)}</span>`
-        + `<span class="hi">${deg(h)}</span></div>`;
-    }).join('');
-    // the forecast came later than the plan: make room for it
-    if (this._wxH != null && Math.abs(el.offsetHeight - this._wxH) > 1) this._layout();
+    const deg = (v) => `${Math.round(v)}°`;
+    el.querySelector('.wi').innerHTML = icon(this._wxIcon(w?.state));
+    el.querySelector('b').textContent = now != null ? deg(now) : '–';
+    // the temperature now may already be past the forecast
+    const vals = td ? [+td.temperature, +(td.templow ?? td.temperature), ...(now != null ? [now] : [])] : [];
+    el.querySelector('.hl').innerHTML = td ? `<span>${esc(t('wxHigh'))} ${deg(Math.max(...vals))}</span><span>${esc(t('wxLow'))} ${deg(Math.min(...vals))}</span>` : '';
   },
 
-  /* its height at a width */
-  _wxMeasure(w) {
-    const el = this._wxEl;
-    el.classList.toggle('stack', w < 560);
-    el.style.width = `${w}px`;
-    return el.offsetHeight;
-  },
-  /* The room it takes above the plan ({ h, add: with the gap }), null while it is not shown. max: the widest it can get. */
-  _wxFit(max) {
-    if (!this._wxOn()) { this._wxH = null; return null; }
-    const h = this._wxMeasure(Math.min(max, 600));
-    return { h, add: h + 14, max };
-  },
-  /* above the rooms (l … r on screen), about as wide as they are */
-  _wxPlace(wx, l, r, top) {
-    const w = Math.min(wx.max, clamp(Math.round(r - l), 600, 860));
-    this._wxH = this._wxMeasure(w);
-    Object.assign(this._wxEl.style, { left: `${Math.max((this._root.clientWidth - wx.max) / 2, (l + r - w) / 2).toFixed(1)}px`, top: `${top.toFixed(1)}px` });
+  /* left, top: the corner of the rooms on screen */
+  _wxPlace(left, top) {
+    if (this._wxEl) Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${top.toFixed(1)}px` });
   },
 });
 
@@ -13888,7 +13854,7 @@ Object.assign(GfcEditor.prototype, {
 
 Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
-  ed_wxPanel: 'Weather above the plan', ed_wxPanelHelp: 'Now, today’s high and low and the next 7 days, above the plan in the Environment layer.', ed_thermOff: 'Offer “Off” for thermostats',
+  ed_wxPanel: 'Today’s weather on the plan', ed_wxPanelHelp: 'Now, today’s high and low, over the top left corner of the plan in the Environment layer. Tap it for the forecast.', ed_thermOff: 'Offer “Off” for thermostats',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
@@ -13898,7 +13864,7 @@ Object.assign(STR.en, {
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
-  ed_wxPanel: 'Wetter über dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute und die nächsten 7 Tage, über dem Plan in der Klima-Ebene.', ed_thermOff: '„Aus“ für Thermostate anbieten',
+  ed_wxPanel: 'Wetter von heute auf dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute, über der linken oberen Ecke des Plans in der Klima-Ebene. Antippen zeigt die Vorhersage.', ed_thermOff: '„Aus“ für Thermostate anbieten',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',

@@ -1,35 +1,15 @@
-/* ================================================================== Weather panel: now, today's high and low, the next days
- * `weather_panel: true` (or a weather entity, or { entity, days }) – outside the drawn plan, above it and only with the Environment layer: the
- * plan makes room for it there, as far as needed, and has all the space in the other layers. A tap opens the forecast pop-up. */
+/* ================================================================== Today's weather on the plan: now, today's high and low
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan in the Environment layer.
+ * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
-.wxpan { position: absolute; z-index: 7; box-sizing: border-box; padding: 14px 16px; border-radius: 22px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums;
-  background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .28); transition: opacity .3s ease, visibility .3s, transform var(--sp-ms) var(--sp); }
-.wxpan.pressed { transform: scale(.985); }
-.wxpan .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
-.wxpan .wn .wi { display: grid; font-size: 38px; }
-.wxpan .wn .wi .ic { stroke-width: 1.6; }
-.wxpan .wn > b { font-size: 40px; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
-.wxpan .wn .wt { min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--t2); }
-.wxpan .wn .wt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--t1); }
-.wxpan .wd { min-width: 0; }
-.wxpan .wd > div { display: grid; align-items: center; font-size: 14px; font-weight: 600; }
-.wxpan .wd .ic { font-size: 22px; }
-.wxpan .wd .di { display: grid; justify-items: center; }
-.wxpan .wd small { font-size: 10px; font-weight: 600; line-height: 1; color: var(--t2); }
-.wxpan .wd .lo { color: var(--t2); font-weight: 500; }
-/* a day per column */
-.wxpan { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; align-items: center; }
-.wxpan .wd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.wxpan .wd > div { justify-items: center; align-content: start; row-gap: 3px; font-size: 13.5px; }
-.wxpan .wd .hi { order: 1; }
-.wxpan .wd .lo { order: 2; }
-.wxpan.stack { display: block; }
-.wxpan.stack .wd { margin-top: 10px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .08); }
-.m .wxpan { padding: 11px 13px; border-radius: 18px; }
-.m .wxpan .wn .wi { font-size: 32px; }
-.m .wxpan .wn > b { font-size: 34px; }
-.lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 0 #fff, 0 10px 28px rgba(30, 40, 60, .12); }
-.lt .wxpan.stack .wd { border-top-color: rgba(0, 0, 0, .08); }
+.wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 58px; padding: 7px 8px 8px; border-radius: 16px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
+  background: linear-gradient(160deg, rgba(52, 53, 62, .78), rgba(24, 25, 31, .82)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 6px 18px rgba(0, 0, 0, .32); transition: opacity .3s ease, visibility .3s, transform var(--sp-ms) var(--sp); }
+.wxpan.pressed { transform: scale(.96); }
+.wxpan .wi { display: grid; font-size: 24px; }
+.wxpan b { font-size: 24px; font-weight: 500; letter-spacing: -.03em; line-height: 1.1; padding-left: .2em; }
+.wxpan .hl { display: grid; margin-top: 3px; font-size: 11.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.wxpan .hl span:last-child { color: var(--t2); }
+.lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .86)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .07), 0 5px 16px rgba(30, 40, 60, .18); }
 .wxpan.away { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* Environment: sensors are square tiles (temperature over humidity, or a value over its name), the thermostat a round dial */
@@ -66,73 +46,34 @@ const STYLES_W = `
 
 Object.assign(GlassFloorplanCard.prototype, {
   _wxPanelHtml() {
-    return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><div class="wn"><span class="wi"></span><b></b><div class="wt"><b></b><span></span></div></div><div class="wd"></div></div>`;
+    return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><span class="wi"></span><b></b><div class="hl"></div></div>`;
   },
   _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
 
   /* only with the Environment layer; without that layer it stays with all but the full-size views */
-  _wxOn() {
-    const type = this._layer()?.type;
-    return !!this._wxEl && (this._M.layers.some((l) => l.type === 'climate') ? type === 'climate' : !VIEW_TYPES.includes(type));
-  },
   _wxSync() {
-    if (!this._wxEl) return;
-    const on = this._wxOn();
-    if (this._wxEl.classList.contains('away') !== on) return;
-    this._wxEl.classList.toggle('away', !on);
-    this._layout();
-  },
-
-  /* the coming days, today first (a forecast may still begin with yesterday) */
-  _wxDays() {
-    const d0 = new Date();
-    d0.setHours(0, 0, 0, 0);
-    return (this._fc.daily || []).filter((d) => new Date(d.datetime) >= d0 && d.temperature != null).slice(0, this._M.wxPanel?.days || 7);
+    const type = this._layer()?.type;
+    this._wxEl?.classList.toggle('away', this._M.layers.some((l) => l.type === 'climate') ? type !== 'climate' : VIEW_TYPES.includes(type));
   },
 
   _updWxPanel() {
     const el = this._wxEl, w = this._hass?.states?.[this._M?.weather];
     if (!el) return;
-    const days = this._wxDays(), now = w && !unavailable(w) ? num({ state: w.attributes.temperature }) : null;
-    const key = JSON.stringify([w?.state, now, days, LANG, this._wxIcon(w?.state)]);
+    const now = w && !unavailable(w) ? num({ state: w.attributes.temperature }) : null, today = new Date().toDateString();
+    const td = (this._fc.daily || []).find((d) => d.temperature != null && new Date(d.datetime).toDateString() === today);
+    const key = JSON.stringify([w?.state, now, td, LANG, this._wxIcon(w?.state)]);
     if (el.dataset.k === key) return;
     el.dataset.k = key;
-    const $ = (s) => el.querySelector(s), deg = (v) => `${Math.round(v)}°`;
-    $('.wi').innerHTML = icon(this._wxIcon(w?.state));
-    $('.wn > b').textContent = now != null ? deg(now) : '–';
-    $('.wt b').textContent = !w || unavailable(w) ? t('offline') : tf(`wx_${w.state}`, w.state);
-    // today's high and low; the temperature now may already be past the forecast
-    const td = days[0] && new Date(days[0].datetime).toDateString() === new Date().toDateString() ? days[0] : null;
-    const span = days.map((d) => ({ d, lo: +(d.templow ?? d.temperature), hi: +d.temperature }));
-    if (td && now != null) { span[0].lo = Math.min(span[0].lo, now); span[0].hi = Math.max(span[0].hi, now); }
-    $('.wt span').textContent = td ? `${t('wxHigh')} ${deg(span[0].hi)} · ${t('wxLow')} ${deg(span[0].lo)}` : days.length ? '' : t('loadingForecast');
-    $('.wd').innerHTML = span.map(({ d, lo: l, hi: h }) => {
-      const name = d === td ? t('today') : new Date(d.datetime).toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', '');
-      const pp = d.precipitation_probability >= 20 ? `<small>${Math.round(d.precipitation_probability)}%</small>` : '';
-      return `<div><span>${esc(name)}</span><span class="di">${icon(this._wxIcon(d.condition, 12))}${pp}</span><span class="lo">${deg(l)}</span>`
-        + `<span class="hi">${deg(h)}</span></div>`;
-    }).join('');
-    // the forecast came later than the plan: make room for it
-    if (this._wxH != null && Math.abs(el.offsetHeight - this._wxH) > 1) this._layout();
+    const deg = (v) => `${Math.round(v)}°`;
+    el.querySelector('.wi').innerHTML = icon(this._wxIcon(w?.state));
+    el.querySelector('b').textContent = now != null ? deg(now) : '–';
+    // the temperature now may already be past the forecast
+    const vals = td ? [+td.temperature, +(td.templow ?? td.temperature), ...(now != null ? [now] : [])] : [];
+    el.querySelector('.hl').innerHTML = td ? `<span>${esc(t('wxHigh'))} ${deg(Math.max(...vals))}</span><span>${esc(t('wxLow'))} ${deg(Math.min(...vals))}</span>` : '';
   },
 
-  /* its height at a width */
-  _wxMeasure(w) {
-    const el = this._wxEl;
-    el.classList.toggle('stack', w < 560);
-    el.style.width = `${w}px`;
-    return el.offsetHeight;
-  },
-  /* The room it takes above the plan ({ h, add: with the gap }), null while it is not shown. max: the widest it can get. */
-  _wxFit(max) {
-    if (!this._wxOn()) { this._wxH = null; return null; }
-    const h = this._wxMeasure(Math.min(max, 600));
-    return { h, add: h + 14, max };
-  },
-  /* above the rooms (l … r on screen), about as wide as they are */
-  _wxPlace(wx, l, r, top) {
-    const w = Math.min(wx.max, clamp(Math.round(r - l), 600, 860));
-    this._wxH = this._wxMeasure(w);
-    Object.assign(this._wxEl.style, { left: `${Math.max((this._root.clientWidth - wx.max) / 2, (l + r - w) / 2).toFixed(1)}px`, top: `${top.toFixed(1)}px` });
+  /* left, top: the corner of the rooms on screen */
+  _wxPlace(left, top) {
+    if (this._wxEl) Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${top.toFixed(1)}px` });
   },
 });
