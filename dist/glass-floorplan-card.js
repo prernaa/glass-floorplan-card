@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.28';
+const VERSION = '0.6.3-prerna.29';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -129,10 +129,11 @@ const STR = {
   en: {
     layer: 'Layer', layer_light: 'Light', layer_climate: 'Environment', layer_cover: 'Shades', layer_vacuum: 'Vacuum', layer_appliances: 'Electronics', layer_security: 'Protection',
     on: 'On', off: 'Off', open: 'Open', close: 'Close', offline: 'Offline', tilted: 'Tilted', running: 'Running', ready: 'Ready', standby: 'Standby',
-    playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', never: 'Never', last: 'Last',
+    playing: 'Playing', paused: 'Paused', approx: 'approx.', min: 'min', all: 'All', none: 'None', now: 'Now', today: 'Today', tomorrow: 'Tomorrow', never: 'Never', last: 'Last',
     error: (m) => `Error: ${m}`, notReachable: (n) => `${n} is not reachable`, notReachableShort: 'Not reachable', offOrUnreachable: 'Off or not reachable',
     activated: (n) => `“${n}” activated`, started: (n) => `“${n}” started`,
     confirmAction: (n) => `Run “${n}”?`, confirmOn: (n) => `Turn on “${n}”?`, confirmOff: (n) => `Turn off “${n}”?`, confirmUnlock: (n) => `Unlock “${n}”?`, confirmLock: (n) => `Lock “${n}”?`,
+    nextOn: (w, s) => `Turns on ${w.replace(/^To/, 'to')}${s ? ` with ${s}` : ''}`, nextNone: 'Nothing planned', nextPaused: 'Schedule is off',
     changeScene: 'Change scene', pickScene: 'Turn on with a scene', sceneNow: (n) => `Now: ${n}`, sceneLast: (n) => `Last: ${n}`, scenes: 'Scenes', findScene: 'Find a scene', back: 'Back', scg_scene: 'Scenes', scg_diy: 'My scenes', scg_snapshot: 'Snapshots', scg_music: 'Music',
     turnOn: 'Turn on', turnOff: 'Turn off', action: 'Action', cancel: 'Cancel', tile: 'Tile', haCardHint: 'Shown in Home Assistant', button: 'Button', noButtons: 'No buttons yet',
     emptyTitle: 'No floor plan yet', emptyText: 'Open the card editor and draw your home: rooms, furniture, lamps and devices – or let a photo of your floor plan guide you.',
@@ -194,10 +195,11 @@ const STR = {
   de: {
     layer: 'Ebene', layer_light: 'Licht', layer_climate: 'Klima', layer_cover: 'Rollläden', layer_vacuum: 'Roboter', layer_appliances: 'Geräte', layer_security: 'Schutz',
     on: 'An', off: 'Aus', open: 'Öffnen', close: 'Schließen', offline: 'Offline', tilted: 'Gekippt', running: 'Läuft', ready: 'Bereit', standby: 'Standby',
-    playing: 'Spielt', paused: 'Pausiert', approx: 'ca.', min: 'Min.', all: 'Alle', none: 'Keine', now: 'Jetzt', today: 'Heute', never: 'Noch nie', last: 'Zuletzt',
+    playing: 'Spielt', paused: 'Pausiert', approx: 'ca.', min: 'Min.', all: 'Alle', none: 'Keine', now: 'Jetzt', today: 'Heute', tomorrow: 'Morgen', never: 'Noch nie', last: 'Zuletzt',
     error: (m) => `Fehler: ${m}`, notReachable: (n) => `${n} ist nicht erreichbar`, notReachableShort: 'Nicht erreichbar', offOrUnreachable: 'Aus oder nicht erreichbar',
     activated: (n) => `„${n}“ aktiviert`, started: (n) => `„${n}“ gestartet`,
     confirmAction: (n) => `„${n}“ ausführen?`, confirmOn: (n) => `„${n}“ einschalten?`, confirmOff: (n) => `„${n}“ ausschalten?`, confirmUnlock: (n) => `„${n}“ aufsperren?`, confirmLock: (n) => `„${n}“ absperren?`,
+    nextOn: (w, s) => `Geht an: ${w}${s ? ` mit ${s}` : ''}`, nextNone: 'Nichts geplant', nextPaused: 'Zeitplan ist aus',
     changeScene: 'Szene wechseln', pickScene: 'Mit Szene einschalten', sceneNow: (n) => `Jetzt: ${n}`, sceneLast: (n) => `Zuletzt: ${n}`, scenes: 'Szenen', findScene: 'Szene suchen', back: 'Zurück', scg_scene: 'Szenen', scg_diy: 'Eigene Szenen', scg_snapshot: 'Schnappschüsse', scg_music: 'Musik',
     turnOn: 'Einschalten', turnOff: 'Ausschalten', action: 'Aktion', cancel: 'Abbrechen', tile: 'Kachel', haCardHint: 'Wird in Home Assistant angezeigt', button: 'Button', noButtons: 'Noch keine Buttons',
     emptyTitle: 'Noch kein Grundriss', emptyText: 'Öffne den Karten-Editor und zeichne deine Wohnung: Räume, Möbel, Lampen und Geräte – gern mit einem Foto deines Grundrisses als Vorlage.',
@@ -618,7 +620,7 @@ function normEntity(e) {
     entity: members ? fxId(e.entity) : e.entity, members, at: normPt(e.at), room: e.room != null ? String(e.room) : null, name: e.name || null, icon: e.icon || null,
     watt: +e.watt || null, power: e.power || null, kelvin: +e.kelvin || null, beams: Math.max(0, Math.min(6, e.beams | 0)),
     kind: e.kind, humidity: e.humidity === false ? false : typeof e.humidity === 'string' ? e.humidity : null,
-    plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
+    plan: e.plan !== false, size: sizeOf(e.size), width: domainOf(e.entity) === 'light' && +e.width > 0 ? clamp(+e.width, 60, 5000) : null, scene: typeof e.scene === 'string' && e.scene.includes('.') ? e.scene : null, schedule: scheduleOf(e.schedule), reach: +e.reach || null, color: Array.isArray(e.color) ? e.color.map(Number) : null, ...actionsOf(e),
     // on a window / the front door: automatic (null), always (true) or never (false)
     opening: e.opening === true || e.opening === false ? e.opening : null,
   };
@@ -1905,6 +1907,11 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
 .lamp.wide > .wtx { position: relative; min-width: 0; display: flex; align-items: baseline; gap: .5em; white-space: nowrap; pointer-events: none; font-size: calc(max(12px, calc(17 * var(--u))) * var(--mz, 1)); letter-spacing: -.01em; transition: color .3s; }
 .lamp.wide .wtx b { flex: none; font-weight: 650; }
 .lamp.wide .wtx small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1em; font-weight: 500; opacity: .72; }
+.lamp.wide .wtx > span { min-width: 0; display: flex; align-items: baseline; gap: .5em; }
+.lamp.wide > .wtx.two { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; }
+.lamp.wide .wtx > * { max-width: 100%; }
+.lamp.wide .wtx em { overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: calc(max(10.5px, calc(15 * var(--u))) * var(--mz, 1)); font-weight: 500; opacity: .72; }
+.lamp.wide .wtx em[hidden] { display: none; }
 .lamp.wide.up > .wtx { writing-mode: vertical-rl; min-height: 0; }
 .lamp.wide.up .wtx small { min-height: 0; }
 .lamp.wide.on > .wic, .lamp.wide.on > .wtx { color: rgba(44, 30, 2, .9); }
@@ -2471,6 +2478,7 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
   background: rgba(78, 78, 86, .97); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .mfind::placeholder { color: var(--t3); }
 .mnote { padding: 8px 12px 6px; font-size: 12px; line-height: 1.4; color: var(--t3); }
+.mnote.main { padding-top: 0; font-size: 13.5px; color: var(--t2); }
 .mask { padding: 10px 12px 8px; max-width: 280px; font-size: 14.5px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; color: var(--t1); }
 
 /* ---------------------------------------------------------------- Toast */
@@ -4872,7 +4880,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     for (const it of items) {
       if (it.sep) { m.append(mk('div', 'msep')); continue; }
       if (it.head) { m.append(mk('div', 'mh', esc(it.head))); continue; }
-      if (it.note) { m.append(mk('div', 'mnote', esc(it.note))); continue; }
+      if (it.note) { m.append(mk('div', `mnote${it.main ? ' main' : ''}`, esc(it.note))); continue; }
       if (it.ask) { m.append(mk('div', 'mask', esc(it.ask))); continue; }
       if (it.seg) {
         const s = mk('div', 'mseg', `<i class="knob"></i>${it.seg.options.map((o) => `<button data-v="${esc(o.v)}">${esc(o.t)}</button>`).join('')}`);
@@ -8348,7 +8356,7 @@ Object.assign(GlassFloorplanCard.prototype, {
 /* ================================================================== Light strips on the plan (see 04e): button, scene menu */
 Object.assign(GlassFloorplanCard.prototype, {
   _stripHtml(e, open) {
-    return `${open(`lamp wide${this._M.rot ? ' up' : ''}`, 'light').replace(' style="', ` style="--w:${(e.width / this._M.D).toFixed(1)};`)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}<i class="wic">${this._iconHtml(e.icon || 'strip')}</i><span class="wtx"><b>${esc(this._name(e))}</b><small></small></span></button>`;
+    return `${open(`lamp wide${this._M.rot ? ' up' : ''}`, 'light').replace(' style="', ` style="--w:${(e.width / this._M.D).toFixed(1)};`)}<i class="rip"></i><i class="halo"></i><i class="disc"></i>${RING}<i class="wic">${this._iconHtml(e.icon || 'strip')}</i><span class="wtx"><span><b>${esc(this._name(e))}</b><small></small></span><em hidden></em></span></button>`;
   },
 
   /* the scenes of a strip: { entity, options, current } – from its select entity, else the light's effects */
@@ -8379,9 +8387,12 @@ Object.assign(GlassFloorplanCard.prototype, {
 
   _updStripEl(e, el) {
     const on = isOn(this._st(e.entity)), cur = on ? this._stripScenes(e).current : null, ic = el.querySelector('.wic'), txt = this._stripText(e);
-    const sm = el.querySelector('.wtx small');
+    const sm = el.querySelector('.wtx small'), em = el.querySelector('.wtx em'), next = txt === t('off') ? this._stripNext(e) : null;
+    // off: a second line with the next time and scene
+    const nx = next ? [next.when, next.scene].filter(Boolean).join(' · ') : '';
+    if (em.textContent !== nx) { em.textContent = nx; em.hidden = !nx; em.parentNode.classList.toggle('two', !!nx); }
     if (sm.textContent !== txt) sm.textContent = txt;
-    el.setAttribute('aria-label', `${this._name(e)}: ${txt}`);
+    el.setAttribute('aria-label', `${this._name(e)}: ${txt}${next ? `. ${next.at ? t('nextOn', next.when, next.scene) : next.when}` : ''}`);
     // (light and dark theme have their own pictures)
     const want = cur ? `${this._root.classList.contains('lt') ? 'l' : 'd'} ${cur}` : '';
     if (ic.dataset.s !== want) { ic.dataset.s = want; ic.innerHTML = cur ? this._sceneIconHtml(cur) : this._iconHtml(e.icon || 'strip'); this._sceneImages(ic); }
@@ -8393,9 +8404,10 @@ Object.assign(GlassFloorplanCard.prototype, {
     const st = this._st(e.entity);
     if (unavailable(st)) { this._toast(t('notReachable', this._name(e))); return; }
     this._hideTip();
-    const on = isOn(st), sc = this._stripScenes(e);
+    const on = isOn(st), sc = this._stripScenes(e), next = on ? null : this._stripNext(e);
     this._openMenu(el, [
       { head: `${this._name(e)} · ${this._stripText(e)}` },
+      ...(next ? [{ main: true, note: next.at ? t('nextOn', next.when, next.scene) : next.when }] : []),
       { label: t(on ? 'turnOff' : 'turnOn'), icon: 'power', onClick: () => this._switchLamp(e, !on) },
       ...(sc.options.length ? [{ label: t(on ? 'changeScene' : 'pickScene'), sub: sc.current ? t(on ? 'sceneNow' : 'sceneLast', sceneParts(sc.current).name) : '', iconHtml: sc.current ? this._sceneIconHtml(sc.current) : icon('sparkle'), keep: true, onClick: () => this._stripSceneMenu(e, el) }] : []),
     ]);
@@ -8455,6 +8467,107 @@ Object.assign(GlassFloorplanCard.prototype, {
       delete this._optimistic[e.entity];
       this._update(true);
     }
+  },
+});
+
+/* ================================================================== Light strips: when an automation turns them on next
+ * `schedule: { calendar, sun | time, offset, automation }` describes the automation, the card only reads. On a day the
+ * calendar covers, the strip comes on at `time` or at sunset / sunrise plus `offset` minutes, with the scene named in the
+ * event's description. Of overlapping events the one with the fewest days counts, then the one that starts later. */
+const NEXT_DAYS = 400, NEXT_FRESH = 15 * 60e3, DAY = 864e5;
+function scheduleOf(s) {
+  if (!s || typeof s !== 'object' || !/^calendar\./.test(s.calendar || '')) return null;
+  // (YAML reads an unquoted 16:00 as 960)
+  const tm = typeof s.time === 'number' ? s.time : ((m) => (m ? +m[1] * 60 + +m[2] : null))(/^(\d{1,2}):(\d{2})/.exec(s.time || ''));
+  return { calendar: s.calendar, time: tm, sun: s.sun === 'sunrise' ? 'sunrise' : 'sunset', offset: +s.offset || 0, automation: typeof s.automation === 'string' ? s.automation : null };
+}
+/* the clock of a time zone (the house's, wherever the phone is) → { day: 'YYYY-MM-DD', min: minutes since midnight } */
+function zoneClock(ms, tz) {
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(ms).forEach((x) => { p[x.type] = x.value; });
+  return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+}
+const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+/* minutes since midnight on a day → ms */
+function zoneTime(day, min, tz) {
+  const want = Date.parse(`${day}T00:00:00Z`) + min * 60e3;
+  let ms = want;
+  for (let i = 0; i < 2; i++) { const c = zoneClock(ms, tz); ms += want - (Date.parse(`${c.day}T00:00:00Z`) + c.min * 60e3); }
+  return ms;
+}
+/* sunset / sunrise of a day at a place (NOAA's equations, good to about a minute); null where the sun stays up or down */
+function sunTime(day, lat, lon, rise) {
+  const R = Math.PI / 180, noon = Date.parse(`${day}T12:00:00Z`) - lon * 240e3;
+  let ms = noon;
+  for (let i = 0; i < 3; i++) {
+    const c = (ms / DAY + 2440587.5 - 2451545) / 36525, L = (280.46646 + c * (36000.76983 + c * 0.0003032)) * R, M = (357.52911 + c * (35999.05029 - 0.0001537 * c)) * R;
+    const ec = 0.016708634 - c * 0.000042037, om = (125.04 - 1934.136 * c) * R, ob = (23.4392911 - 0.0130042 * c + 0.00256 * Math.cos(om)) * R;
+    const lam = L + ((1.914602 - 0.004817 * c) * Math.sin(M) + 0.019993 * Math.sin(2 * M) + 0.000289 * Math.sin(3 * M) - 0.00569 - 0.00478 * Math.sin(om)) * R;
+    const dec = Math.asin(Math.sin(ob) * Math.sin(lam)), y = Math.tan(ob / 2) ** 2;
+    const eq = (4 / R) * (y * Math.sin(2 * L) - 2 * ec * Math.sin(M) + 4 * ec * y * Math.sin(M) * Math.cos(2 * L) - 0.5 * y * y * Math.sin(4 * L) - 1.25 * ec * ec * Math.sin(2 * M));
+    const cos = (Math.cos(90.833 * R) - Math.sin(lat * R) * Math.sin(dec)) / (Math.cos(lat * R) * Math.cos(dec));
+    if (Math.abs(cos) > 1) return null;
+    ms = noon - eq * 60e3 + (rise ? -1 : 1) * (Math.acos(cos) / R) * 240e3;
+  }
+  return ms;
+}
+/* the next time after `now`: { at: ms, event } or null */
+function nextOn(sch, events, now, { tz, lat, lon, sun }) {
+  const evs = events.map((e) => {
+    const s = e.start?.date || e.start?.dateTime || e.start, n = e.end?.date || e.end?.dateTime || e.end, all = String(s).length === 10;
+    return { ...e, all, s: all ? s : Date.parse(s), n: all ? n : Date.parse(n), len: Date.parse(n) - Date.parse(s) };
+  }).sort((a, b) => a.len - b.len || Date.parse(b.start?.date || b.start?.dateTime || b.start) - Date.parse(a.start?.date || a.start?.dateTime || a.start));
+  if (!evs.length) return null;
+  const today = zoneClock(now, tz).day;
+  for (let i = 0; i <= NEXT_DAYS; i++) {
+    const day = addDays(today, i), own = sch.time != null ? zoneTime(day, sch.time, tz) : lat == null ? null : sunTime(day, lat, lon, sch.sun === 'sunrise');
+    if (own == null) continue;
+    // (Home Assistant's own next sunset, to the second)
+    const ha = sch.time == null ? Date.parse(sun?.[`next_${sch.sun === 'sunrise' ? 'rising' : 'setting'}`]) : NaN, base = Math.abs(ha - own) < 6e5 ? ha : own;
+    const at = base + sch.offset * 60e3;
+    if (at <= now) continue;
+    const d = zoneClock(at, tz).day, event = evs.find((e) => (e.all ? e.s <= d && d < e.n : e.s <= at && at < e.n));
+    if (event) return { at, event };
+  }
+  return null;
+}
+
+Object.assign(GlassFloorplanCard.prototype, {
+  /* the calendar's events, asked for again when they are old or the calendar changed */
+  _schedEvents(cal) {
+    const h = this._hass, C = (this._schedCal ||= {}), c = (C[cal] ||= { at: 0, stamp: null, events: null, busy: false }), st = h.states[cal];
+    const stamp = st ? `${st.state} ${st.last_updated || st.last_changed}` : '';
+    if (st && h.callApi && !c.busy && (Date.now() - c.at > NEXT_FRESH || c.stamp !== stamp)) {
+      Object.assign(c, { busy: true, at: Date.now(), stamp });
+      const q = (ms) => encodeURIComponent(new Date(ms).toISOString());
+      h.callApi('GET', `calendars/${cal}?start=${q(Date.now() - DAY)}&end=${q(Date.now() + NEXT_DAYS * DAY)}`)
+        // (failed: once more in a minute)
+        .then((r) => { c.events = Array.isArray(r) ? r : []; }, () => { c.at = Date.now() - NEXT_FRESH + 60e3; })
+        .then(() => { c.busy = false; if (this.isConnected) this._update(true); });
+    }
+    return c.events;
+  },
+  /* what a strip that is off does next, as text: { when, scene }; null = nothing to say (yet) */
+  _stripNext(e) {
+    const s = e.schedule, h = this._hass;
+    if (!s || !h) return null;
+    if (s.automation && h.states[s.automation]?.state === 'off') return { when: t('nextPaused'), scene: '' };
+    const events = this._schedEvents(s.calendar);
+    if (!events) return null;
+    const tz = h.config?.time_zone || Intl.DateTimeFormat().resolvedOptions().timeZone, now = Date.now(), key = `${Math.floor(now / 60e3)}`;
+    let c = (this._schedNext ||= new Map()).get(e.entity);
+    if (!c || c.key !== key || c.events !== events || c.s !== s) {
+      c = { key, events, s, hit: nextOn(s, events, now, { tz, lat: h.config?.latitude, lon: h.config?.longitude, sun: h.states['sun.sun']?.attributes }) };
+      this._schedNext.set(e.entity, c);
+    }
+    if (!c.hit) return { when: t('nextNone'), scene: '' };
+    const { at, event } = c.hit, day = zoneClock(at, tz).day, today = zoneClock(now, tz).day;
+    const d = (o) => new Date(at).toLocaleString(LOCALE, { timeZone: tz, ...o }), hm = d({ hour: 'numeric', minute: '2-digit' });
+    const when = day === today ? t('today') : day === addDays(today, 1) ? t('tomorrow') : day < addDays(today, 7) ? d({ weekday: 'short' }) : d({ day: 'numeric', month: 'short' });
+    // a scene that is gone (or not named): the light comes on with its last one
+    const sc = this._stripScenes(e), norm = (x) => String(x ?? '').replace(/\s+/g, ' ').trim(), want = norm(event.description);
+    const opt = want && (!sc.options.length || sc.options.some((o) => norm(o) === want)) ? want : sc.current;
+    return { at, when: `${when} ${hm}`, scene: opt ? sceneParts(opt).name : '' };
   },
 });
 

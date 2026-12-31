@@ -103,7 +103,14 @@ entities:
     at: [330, 1826]
     width: 1000                      # length in cm
     scene: select.permanent_lights_scene
+    schedule:                        # optional: shows when it comes on next while it is off
+      calendar: calendar.festive_lights
+      sun: sunset                    # or sunrise, or time: "16:00"
+      offset: -60                    # minutes
+      automation: automation.roof_lights_on
 ```
+
+`schedule` describes an automation of yours that turns the strip on; the card only reads it and never switches anything. The strip comes on each day an event in `calendar` covers, at sunset, sunrise or `time`, plus `offset` minutes. The event's description names the scene as the `scene` entity lists it. If events overlap, the one with the fewest days counts, then the one that starts later. While the strip is off, it and its menu show the next time (in the house's time zone) and scene, *Nothing planned* if no event follows within 400 days, or *Schedule is off* if `automation` is switched off.
 
 ## Fixtures: several bulbs as one lamp
 
