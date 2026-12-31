@@ -1,9 +1,9 @@
 /* ================================================================== Weather panel: now, today's high and low, the next days
- * `weather_panel: true` (or a weather entity, or { entity, days }) – outside the drawn plan and shown with every layer: next to
- * the plan or below it, wherever the plan stays larger (on a phone below). A tap opens the forecast pop-up. */
+ * `weather_panel: true` (or a weather entity, or { entity, days }) – outside the drawn plan, with the Environment layer: next to
+ * the plan or below it, wherever the plan stays larger (on a phone below). The plan keeps its size and place in the other layers. A tap opens the forecast pop-up. */
 const STYLES_W = `
 .wxpan { position: absolute; z-index: 7; box-sizing: border-box; padding: 14px 16px; border-radius: 22px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums;
-  background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .28); transition: opacity .3s ease, transform var(--sp-ms) var(--sp); }
+  background: linear-gradient(160deg, rgba(46, 46, 54, .58), rgba(22, 23, 28, .64)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .11), inset 0 1px 0 rgba(255, 255, 255, .07), 0 10px 28px rgba(0, 0, 0, .28); transition: opacity .3s ease, visibility .3s, transform var(--sp-ms) var(--sp); }
 .wxpan.pressed { transform: scale(.985); }
 .wxpan .wn { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
 .wxpan .wn .wi { display: grid; font-size: 38px; }
@@ -11,7 +11,6 @@ const STYLES_W = `
 .wxpan .wn > b { font-size: 40px; font-weight: 300; letter-spacing: -.04em; line-height: 1; }
 .wxpan .wn .wt { min-width: 0; font-size: 13px; font-weight: 500; line-height: 1.35; color: var(--t2); }
 .wxpan .wn .wt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--t1); }
-.wxpan .wn .wt span { white-space: nowrap; }
 .wxpan .wd { min-width: 0; }
 .wxpan .wd > div { display: grid; align-items: center; font-size: 14px; font-weight: 600; }
 .wxpan .wd .ic { font-size: 22px; }
@@ -39,7 +38,7 @@ const STYLES_W = `
 .lt .wxpan { background: linear-gradient(160deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .72)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06), inset 0 1px 0 #fff, 0 10px 28px rgba(30, 40, 60, .12); }
 .lt .wxpan .wd .bar { background: rgba(0, 0, 0, .08); }
 .lt .wxpan.col .wd > div, .lt .wxpan.row.stack .wd { border-top-color: rgba(0, 0, 0, .08); }
-.root[data-type="departures"] .wxpan, .root[data-type="departures_map"] .wxpan { opacity: 0; pointer-events: none; }
+.wxpan.away { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* Environment: sensors are square tiles (temperature over humidity, or a value over its name), the thermostat a round dial */
 .dev.val.sens > .disc, .m .dev.val.sens > .disc { border-radius: 30%; }
@@ -78,6 +77,20 @@ Object.assign(GlassFloorplanCard.prototype, {
     return `<div class="wxpan" role="button" tabindex="0" aria-label="${esc(t('weatherForecast'))}"><div class="wn"><span class="wi"></span><b></b><div class="wt"><b></b><span></span></div></div><div class="wd"></div></div>`;
   },
   _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
+
+  /* only with the Environment layer; without that layer it stays with all but the full-size views */
+  _wxOn() {
+    const type = this._layer()?.type;
+    return !!this._wxEl && (this._M.layers.some((l) => l.type === 'climate') ? type === 'climate' : !VIEW_TYPES.includes(type));
+  },
+  _wxSync() {
+    if (!this._wxEl) return;
+    const on = this._wxOn();
+    if (this._wxEl.classList.contains('away') !== on) return;
+    this._wxEl.classList.toggle('away', !on);
+    // on a phone it is part of the page's length
+    if (this._m) this._layout();
+  },
 
   /* the coming days, today first (a forecast may still begin with yesterday) */
   _wxDays() {

@@ -155,13 +155,14 @@ Object.assign(GlassFloorplanCard.prototype, {
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    const wx = this._wxFit({ W: W - 2 * pad, phone: true });
+    const wx = this._wxOn() ? this._wxFit({ W: W - 2 * pad, phone: true }) : null;
     if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const wTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0)), gTop = wTop + (wx ? wx.h + 10 : 0);
     if (wx) this._wxPlace(wx, { left: (W - wx.w) / 2, top: wTop });
+    else this._wxH = null;
     const H = Math.max(avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;

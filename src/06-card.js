@@ -510,7 +510,10 @@ class GlassFloorplanCard extends HTMLElement {
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
     const H = avail || Math.round(Math.max(sh + (wx?.addH || 0), wx?.minH || 0) + 2 * padY + fh);
-    let sx = Math.round((W - sw - sideW - sgap - (wx?.addW || 0)) / 2), sy = Math.round(fh + (H - fh - sh - (wx?.addH || 0)) / 2);
+    let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
+    // in the middle as without the weather panel; moved only as far as the panel needs
+    if (wx?.addW) sx = Math.min(sx, Math.floor(W - padX - wx.addW - sideW - sgap - sw));
+    if (wx?.addH) sy = Math.min(sy, Math.floor(H - padY - wx.addH - sh));
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -978,6 +981,7 @@ class GlassFloorplanCard extends HTMLElement {
       el.tabIndex = show ? 0 : -1;
     }
     for (const [k, el] of Object.entries(this._roomEls)) el.classList.toggle('idle', L.type !== 'vacuum' && !this._roomHas(k, L));
+    this._wxSync();
     this._placeKnob(!animate);
     this._gapKind = null;
     this._depSync();
