@@ -1,5 +1,6 @@
 /* ================================================================== Today's weather on the plan: now, today's high and low
- * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan in the Environment layer.
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, in every layer
+ * but the full-size views (departures).
  * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
 .wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 58px; padding: 7px 8px 8px; border-radius: 16px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
@@ -50,10 +51,8 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
 
-  /* only with the Environment layer; without that layer it stays with all but the full-size views */
   _wxSync() {
-    const type = this._layer()?.type;
-    this._wxEl?.classList.toggle('away', this._M.layers.some((l) => l.type === 'climate') ? type !== 'climate' : VIEW_TYPES.includes(type));
+    this._wxEl?.classList.toggle('away', VIEW_TYPES.includes(this._layer()?.type));
   },
 
   _updWxPanel() {

@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.19';
+const VERSION = '0.6.3-prerna.20';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -8431,7 +8431,8 @@ Object.assign(GlassFloorplanCard.prototype, {
 });
 
 /* ================================================================== Today's weather on the plan: now, today's high and low
- * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan in the Environment layer.
+ * `weather_panel: true` (or a weather entity, or { entity }) – laid over the top left corner of the plan, in every layer
+ * but the full-size views (departures).
  * It takes no room: the plan is the same in every layer. A tap opens the forecast pop-up. */
 const STYLES_W = `
 .wxpan { position: absolute; z-index: 7; box-sizing: border-box; display: grid; justify-items: center; min-width: 58px; padding: 7px 8px 8px; border-radius: 16px; cursor: pointer; color: var(--t1); font-variant-numeric: tabular-nums; text-align: center;
@@ -8482,10 +8483,8 @@ Object.assign(GlassFloorplanCard.prototype, {
   },
   _wireWxPanel() { if (this._wxEl) { this._press(this._wxEl, () => this._openWeather(this._wxEl)); this._updWxPanel(); } },
 
-  /* only with the Environment layer; without that layer it stays with all but the full-size views */
   _wxSync() {
-    const type = this._layer()?.type;
-    this._wxEl?.classList.toggle('away', this._M.layers.some((l) => l.type === 'climate') ? type !== 'climate' : VIEW_TYPES.includes(type));
+    this._wxEl?.classList.toggle('away', VIEW_TYPES.includes(this._layer()?.type));
   },
 
   _updWxPanel() {
@@ -13854,7 +13853,7 @@ Object.assign(GfcEditor.prototype, {
 
 Object.assign(STR.en, {
   ed_hint_devices: 'Drag to move – lines show when a button is in line with another or centered in its room (hold Alt / ⌥ to place freely) · tap for settings',
-  ed_wxPanel: 'Today’s weather on the plan', ed_wxPanelHelp: 'Now, today’s high and low, over the top left corner of the plan in the Environment layer. Tap it for the forecast.', ed_thermOff: 'Offer “Off” for thermostats',
+  ed_wxPanel: 'Today’s weather on the plan', ed_wxPanelHelp: 'Now, today’s high and low, over the top left corner of the plan. Tap it for the forecast.', ed_thermOff: 'Offer “Off” for thermostats',
   ed_roomLightStatus: 'Lights on / off under room names',
   ed_roomLightStatusHelp: 'On the Lights layer, each room name shows how many of its lights are on. The buttons already glow when on, so you can hide it.',
   ed_strip: 'Wide light strip', ed_stripWidth: 'Length (cm)', ed_stripScene: 'Scenes from', ed_stripEffects: 'The light’s own effects',
@@ -13864,7 +13863,7 @@ Object.assign(STR.en, {
 });
 Object.assign(STR.de, {
   ed_hint_devices: 'Ziehen = verschieben – Linien zeigen, wenn ein Knopf mit einem anderen oder mittig im Raum steht (Alt / ⌥: frei platzieren) · antippen = Einstellungen',
-  ed_wxPanel: 'Wetter von heute auf dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute, über der linken oberen Ecke des Plans in der Klima-Ebene. Antippen zeigt die Vorhersage.', ed_thermOff: '„Aus“ für Thermostate anbieten',
+  ed_wxPanel: 'Wetter von heute auf dem Plan', ed_wxPanelHelp: 'Jetzt, Höchst- und Tiefstwert von heute, über der linken oberen Ecke des Plans. Antippen zeigt die Vorhersage.', ed_thermOff: '„Aus“ für Thermostate anbieten',
   ed_roomLightStatus: 'Lichter an / aus unter Raumnamen',
   ed_roomLightStatusHelp: 'Auf der Ebene Licht zeigt jeder Raumname, wie viele seiner Lichter an sind. Die Knöpfe leuchten ohnehin, wenn sie an sind – du kannst es ausblenden.',
   ed_strip: 'Breite Lichtleiste', ed_stripWidth: 'Länge (cm)', ed_stripScene: 'Szenen aus', ed_stripEffects: 'Eigene Effekte des Lichts',
