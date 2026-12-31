@@ -502,18 +502,17 @@ class GlassFloorplanCard extends HTMLElement {
       padY = clamp(Math.round(avail * 0.018), 8, 22);
       pu = Math.min(pu, (avail - fh - 2 * padY) / S.h);
     }
-    // the weather panel: beside the plan or below it, wherever the plan stays larger
-    const wx = this._wxFit({ W: W - 2 * padX, extra: sideW + sgap, H: screen ? avail - fh - 2 * padY : 0, S, pu });
-    if (wx) pu = wx.pu;
+    // the weather panel above the plan
+    const wx = this._wxFit(W - 2 * padX);
+    if (wx && screen) pu = Math.min(pu, (avail - fh - 2 * padY - wx.add) / S.h);
     let u = clamp(pu * D, 0.4, 1.45);
     pu = u / D;
     if (!screen) padY = clamp(Math.round(14 * u), 8, 22);
     let sw = S.w * pu, sh = S.h * pu;
-    const H = avail || Math.round(Math.max(sh + (wx?.addH || 0), wx?.minH || 0) + 2 * padY + fh);
+    const need = Math.round(sh + (wx?.add || 0) + 2 * padY + fh), H = wx && !ev ? Math.max(avail, need) : avail || need;
     let sx = Math.round((W - sw - sideW - sgap) / 2), sy = Math.round(fh + (H - fh - sh) / 2);
     // in the middle as without the weather panel; moved only as far as the panel needs
-    if (wx?.addW) sx = Math.min(sx, Math.floor(W - padX - wx.addW - sideW - sgap - sw));
-    if (wx?.addH) sy = Math.min(sy, Math.floor(H - padY - wx.addH - sh));
+    if (wx) sy = Math.max(sy, Math.ceil(fh + padY + wx.add));
     // the editor keeps plan → screen fixed while rooms are drawn ({ pu, ox, oy }: pixels per cm and where 0 / 0 is)
     if (ev?.fix) {
       pu = ev.fix.pu; u = pu * D;
@@ -526,7 +525,7 @@ class GlassFloorplanCard extends HTMLElement {
       Object.assign(side.style, { left: `${sx + sw + sgap}px`, top: `${top.toFixed(1)}px`, width: `${sideW}px`, height: `${Math.max(h, 200).toFixed(1)}px` });
       side.style.setProperty('--su', `${clamp(sideW / 400, 0.56, 0.86).toFixed(4)}px`);
     }
-    if (wx) this._wxPlace(wx, wx.col ? { left: sx + sw + sgap + sideW + wx.gap, top: sy + (B[1] - S.y) * pu + 6.5 * u } : { left: sx + sw / 2 - wx.w / 2, top: sy + sh + wx.gap });
+    if (wx) this._wxPlace(wx, sx + (B[0] - S.x) * pu, sx + (B[2] - S.x) * pu, sy - wx.add);
     const s = this._root.style;
     s.setProperty('--u', `${u.toFixed(4)}px`);
     s.setProperty('--sw', `${sw.toFixed(1)}px`);

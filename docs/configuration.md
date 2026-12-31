@@ -237,7 +237,7 @@ vacuum:
   dock: [960, 536]
   rooms: { "Wohnzimmer": living }        # optional: robot room name → room id
 weather: weather.home      # default: first weather entity; false hides the tile
-weather_panel: true        # today's weather (now, high, low) and the daily forecast beside or below the plan, in the Environment layer; or { entity: weather.home, days: 7 }
+weather_panel: true        # today's weather (now, high, low) and the daily forecast above the plan, in the Environment layer; or { entity: weather.home, days: 7 }
 thermostat_off: false      # default: thermostats offer no Off; true brings it back
 indoor: [sensor.kitchen_temperature]   # default: all placed climate entities; false hides the tile
 tiles:                     # own tiles
