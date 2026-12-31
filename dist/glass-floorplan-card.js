@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.23';
+const VERSION = '0.6.3-prerna.24';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -8514,10 +8514,11 @@ Object.assign(GlassFloorplanCard.prototype, {
   /* left, top: the corner of the rooms on screen; the tile stands a little above it */
   _wxPlace(left, top) {
     if (!this._wxEl) return;
-    const wide = this._root.clientWidth >= 600;
+    const wide = window.innerWidth >= 600; // a wall display or tablet, even when the card stands in a narrow column
+    const k = this._m && wide ? Math.min(1, this._root.clientWidth / 560) : 1; // the tile shrinks along with the plan
     this._wxEl.classList.toggle('sm', this._m && !wide);
     this._wxEl.classList.toggle('big', this._m && wide);
-    Object.assign(this._wxEl.style, { left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
+    Object.assign(this._wxEl.style, { transformOrigin: '0 0', transform: k < 1 ? `scale(${k.toFixed(3)})` : '', left: `${Math.max(4, left).toFixed(1)}px`, top: `${Math.max(2, top - 14).toFixed(1)}px` });
   },
 });
 
