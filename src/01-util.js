@@ -65,16 +65,6 @@ function tempRgb(v) {
   return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
 }
 
-/* the same for a day outside, over a wider range */
-const OUT_STOPS = [[-10, [110, 130, 255]], [0, [86, 170, 255]], [10, [96, 205, 200]], [18, [150, 215, 110]], [25, [255, 190, 80]], [32, [255, 104, 72]]];
-function outRgb(v, f) {
-  if (f) v = (v - 32) / 1.8;
-  let i = 0;
-  while (i < OUT_STOPS.length - 2 && v > OUT_STOPS[i + 1][0]) i++;
-  const [a, c1] = OUT_STOPS[i], [b, c2] = OUT_STOPS[i + 1];
-  return lerp3(c1, c2, clamp((v - a) / (b - a), 0, 1)).map(Math.round);
-}
-
 /* Seeded random (same spot directions on every load) */
 function seeded(str) {
   let h = 2166136261;

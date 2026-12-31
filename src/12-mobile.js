@@ -150,19 +150,17 @@ Object.assign(GlassFloorplanCard.prototype, {
     const avail = this._ev ? this._ev.h : preview ? 0 : Math.max(360, Math.floor(window.innerHeight - Math.max(0, top) - (this._inEditMode() ? 64 : 0)));
     // the layer card below the plan and the tab bar at the bottom – unless they were put into the plan
     const below = !!this._gcard && !M.widgets.card, dock = M.layers.length > 1 && !M.widgets.bar;
-    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, sy = 4 + (this._flH || 0);
-    // (the weather panel does not shrink the plan: it comes after it, the page scrolls)
+    const gH = below ? { normal: 156, small: 92, mini: 66 }[M.wopt.size] : 0, tabsH = dock ? 78 + this._safeB : 16, wx = this._wxFit(W - 2 * pad), sy = 4 + (this._flH || 0) + (wx ? wx.add - 4 : 0);
+    // (the weather panel above the plan does not shrink it: the page scrolls)
     // tiles that did not fit into the plan: rows under it
     const rows = this._sideEl ? this._sideRows || 1 : 0, rowH = rows ? rows * 96 + (rows - 1) * 8 : 0;
     let pu = (W - 2 * pad) / S.w;
-    const wx = this._wxOn() ? this._wxFit({ W: W - 2 * pad, phone: true }) : null;
-    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy - 6 - (rowH ? rowH + 10 : 0)) / S.h));
+    if (avail) pu = Math.min(pu, Math.max(pu * 0.74, (avail - gH - 8 - tabsH - sy + (wx ? wx.add - 4 : 0) - 6 - (rowH ? rowH + 10 : 0)) / S.h));
     const u = Math.min(pu * D, 0.62);
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
-    const wTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0)), gTop = wTop + (wx ? wx.h + 10 : 0);
-    if (wx) this._wxPlace(wx, { left: (W - wx.w) / 2, top: wTop });
-    else this._wxH = null;
+    const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
+    if (wx) this._wxPlace(wx, sx, sx + sw, (this._flH || 0) + 4);
     const H = Math.max(avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
