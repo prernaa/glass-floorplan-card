@@ -297,13 +297,16 @@ class GlassFloorplanCard extends HTMLElement {
         return `<i class="dl ${side}"${cov} style="${inRoom(q, [side === 'l' ? q[0] : q[2] - d, cy - len / 2, side === 'l' ? q[0] + d : q[2], cy + len / 2])}"></i>`;
       }).join('');
       const sh = this._shapeOf(r);
-      const ric = r.lm !== 'name' ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
+      const wm = r.lm !== 'name' && roomIconStyle(M.cfg) === 'watermark';
+      const ric = r.lm !== 'name' && !wm ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
       // the name's place and the sizes of name and icon, where they are not the usual ones
       const [px, py] = r.pos || [], lp = r.pos ? ` lp${px < 0 ? ' ll' : px > 0 ? ' lr' : ''}${py < 0 ? ' lu' : ''}` : r.at ? ' lf' : '';
       const fl = ['flex-start', 'center', 'flex-end'];
       const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '');
+      const mid = r.lm === 'icon' && r.at ? r.at : r.lm === 'icon' && r.pos ? [r.main[px < 0 ? 0 : 2], r.main[py < 0 ? 1 : 3]].map((v, i) => ([px, py][i] ? v : (r.main[i] + r.main[i + 2]) / 2)) : center(r.main);
+      const mark = wm ? `<div class="rwm" style="--wx:${((mid[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--wy:${((mid[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}">${this._iconHtml(r.icon)}</div>` : '';
       return `<div class="room${lp}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}${ls}" role="button" tabindex="0" aria-label="${esc(r.name)}">
-        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
+        <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}${mark}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
 
     const glows = lights.map((l) => `<i data-e="${esc(l.entity)}" style="${G.at(l.at)};--r:${l.beams ? 120 : (l.reach / D).toFixed(1)}"></i>`).join('')
