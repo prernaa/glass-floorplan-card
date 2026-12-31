@@ -2,7 +2,7 @@
  * MIT License · https://github.com/michael-schroeter/glass-floorplan-card
  * Built from src/*.js by tools/build.py – edit the sources, not dist/. */
 (() => {
-const VERSION = '0.6.3-prerna.27';
+const VERSION = '0.6.3-prerna.28';
 const CARD_TAG = 'glass-floorplan-card';
 
 /* ================================================================== Helpers */
@@ -652,6 +652,10 @@ function roomIconVars(cfg) {
   // --rcf on the sign, --rcl / --rcd: the icon alone, on the dark / light look
   return `--rc:rgb(${c.join(',')});--rcf:${relLum(c) > 0.45 ? '#1c1c1e' : '#fff'};--rcl:rgb(${mix(255, 0.35)});--rcd:rgb(${mix(0, 0.15)});`;
 }
+const hexCol = (v) => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v || '') ? v : null);
+const rotDeg = (v) => (Number.isFinite(+v) ? ((Math.round(+v) % 360) + 360) % 360 : 0);
+/* the color of an icon on the room's floor: its own, the one from the settings (look `watermark`), else gray (null) */
+const markColor = (cfg, own) => hexCol(own) || (roomIconStyle(cfg) === 'watermark' ? hexCol(cfg?.room_icon_color) : null);
 /* a size factor: 1 = normal */
 const sizeOf = (v, dflt = 1) => (+v > 0 ? clamp(+v, 0.5, 3) : dflt);
 /* Own tiles: a few values (the first one large), buttons like the devices on the plan, or any Home Assistant card in a
@@ -770,7 +774,7 @@ function rotateModel(M, dir) {
   M.rotI = dir > 0 ? ([x, y]) => [B[0] + (y - B[1]), B[3] - (x - B[0])] : ([x, y]) => [B[2] - (y - B[1]), B[1] + (x - B[0])];
   const R = (r) => { const a = P([r[0], r[1]]), b = P([r[2], r[3]]); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
   const S = (s) => { const a = P([s[0], s[1]]), b = P([s[2], s[3]]); return normSeg([a[0], a[1], b[0], b[1]]); };
-  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); for (const f of r.furn) f.r = R(f.r); }
+  for (const r of M.rooms) { r.r = R(r.r); r.main = R(r.main); r.parts = r.parts.map(R); if (r.pos) r.pos = rotPos(r.pos, dir); if (r.at) r.at = P(r.at); if (r.iat) r.iat = P(r.iat); for (const k of r.marks) k.at = P(k.at); for (const f of r.furn) f.r = R(f.r); }
   M.windows = M.windows.map(S);
   M.passages = M.passages.map(S);
   if (M.entrance) M.entrance = S(M.entrance);
@@ -842,7 +846,11 @@ function buildModel(cfg, hass, { mobile = false } = {}) {
     const lm = r.icon ? (['icon', 'name'].includes(r.label_mode) ? r.label_mode : String(r.name ?? '').trim() ? 'both' : 'icon') : 'name';
     rooms.push({
       id, name: r.name ?? id, area: r.area || null, r: parts.length > 1 ? bboxOf(parts) : rect, main: rect, parts,
-      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize), m2: +r.m2 || null,
+      icon: r.icon || null, lm, pos: roomPos(r, lm === 'icon'), at: labelAt(r, rect), nf: sizeOf(r.label_size, nameSize), ri: sizeOf(r.icon_size, iconSize),
+      ir: rotDeg(r.icon_rotation), ic: hexCol(r.icon_color), iat: labelAt({ label: r.icon_at }, rect),
+      // more icons on the floor of the room: [{ icon, at: [x, y] (a share of the room, like `label`), size, rotation, color }]
+      marks: (Array.isArray(r.icons) ? r.icons : []).map((k, n) => (k?.icon ? { n, icon: k.icon, at: labelAt({ label: k.at }, rect) || center(rect), k: sizeOf(k.size, iconSize), rot: rotDeg(k.rotation), color: k.color } : null)).filter(Boolean),
+      m2: +r.m2 || null,
       furn: (Array.isArray(r.furniture) ? r.furniture : []).map(normFurn).filter(Boolean),
       helpers: [].concat(r.helpers || []).filter((h) => typeof h === 'string'),
     });
@@ -1828,8 +1836,10 @@ ha-icon, ha-state-icon { display: grid; place-items: center; color: rgba(232, 23
  * inside the room; beside a name it is in the middle */
 .room > .rwm { --s: min(calc(min(86cqmin, calc(165 * var(--u))) * var(--ri, 1)), 92cqw, 92cqh); position: absolute; z-index: 1; display: grid; place-items: center; pointer-events: none;
   left: clamp(calc(var(--s) / 2 + 2px), calc(var(--wx, .5) * 100cqw), calc(100cqw - var(--s) / 2 - 2px)); top: clamp(calc(var(--s) / 2 + 2px), calc(var(--wy, .5) * 100cqh), calc(100cqh - var(--s) / 2 - 2px));
-  width: var(--s); height: var(--s); transform: translate(-50%, -50%); font-size: var(--s); line-height: 1; color: rgb(235, 235, 245); opacity: .2; }
+  width: var(--s); height: var(--s); transform: translate(-50%, -50%) rotate(var(--ir, 0deg)); font-size: var(--s); line-height: 1; color: rgb(235, 235, 245); opacity: .2; }
 .lt .room > .rwm { color: rgb(60, 60, 67); opacity: .2; }
+.room > .rwm.col, .lt .room > .rwm.col { color: var(--wc); opacity: .5; }
+.rl .rli > * { transform: rotate(var(--ir, 0deg)); }
 .room > .rwm .ic, .room > .rwm ha-icon { font-size: 1em; --mdc-icon-size: 1em; width: 1em; height: 1em; color: inherit; --ip: currentColor; }
 .ri-watermark .room.ico .rl { z-index: 3; }
 .room.lp .rl { left: calc(var(--lo) + var(--lx, 0%)); right: calc(var(--lo) + var(--lr, 0%)); top: calc(var(--lt) + var(--ly, 0%)); bottom: calc(var(--ld) + var(--lb, 0%)); padding: 0;
@@ -2855,13 +2865,17 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const wm = r.lm !== 'name' && roomIconStyle(M.cfg) === 'watermark';
-      const ric = r.lm !== 'name' && !wm ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
+      const ric = r.lm !== 'name' && !wm ? `<i class="rli"${r.ir ? ` style="--ir:${r.ir}deg"` : ''}>${this._iconHtml(r.icon)}</i>` : '';
       // the name's place and the sizes of name and icon, where they are not the usual ones
       const [px, py] = r.pos || [], lp = r.pos ? ` lp${px < 0 ? ' ll' : px > 0 ? ' lr' : ''}${py < 0 ? ' lu' : ''}` : r.at ? ' lf' : '';
       const fl = ['flex-start', 'center', 'flex-end'];
-      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '');
-      const mid = r.lm === 'icon' && r.at ? r.at : r.lm === 'icon' && r.pos ? [r.main[px < 0 ? 0 : 2], r.main[py < 0 ? 1 : 3]].map((v, i) => ([px, py][i] ? v : (r.main[i] + r.main[i + 2]) / 2)) : center(r.main);
-      const mark = wm ? `<div class="rwm" style="--wx:${((mid[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--wy:${((mid[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}">${this._iconHtml(r.icon)}</div>` : '';
+      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '') + (r.ic ? `;${roomIconVars({ room_icon_color: r.ic })}` : '');
+      const mid = r.lm === 'both' && r.iat ? r.iat : r.lm === 'icon' && r.at ? r.at : r.lm === 'icon' && r.pos ? [r.main[px < 0 ? 0 : 2], r.main[py < 0 ? 1 : 3]].map((v, i) => ([px, py][i] ? v : (r.main[i] + r.main[i + 2]) / 2)) : center(r.main);
+      const markEl = (n, ic, at, k, rot, own) => {
+        const col = markColor(M.cfg, own);
+        return `<div class="rwm${col ? ' col' : ''}" data-n="${n}" style="--wx:${((at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--wy:${((at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)};--ri:${k}${rot ? `;--ir:${rot}deg` : ''}${col ? `;--wc:${col}` : ''}">${this._iconHtml(ic)}</div>`;
+      };
+      const mark = (wm ? markEl('m', r.icon, mid, r.ri, r.ir, r.ic) : '') + r.marks.map((x) => markEl(x.n, x.icon, x.at, x.k, x.rot, x.color)).join('');
       return `<div class="room${lp}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}${ls}" role="button" tabindex="0" aria-label="${esc(r.name)}">
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}${mark}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');
@@ -8730,6 +8744,8 @@ dialog.ed[open] { display: block; }
 .erange { width: 100%; accent-color: #fff; }
 .eswatch { display: flex; gap: 8px; align-items: center; }
 .eswatch button, .eswatch input { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; box-sizing: border-box; background: none; }
+.eswatch { flex-wrap: wrap; }
+.eswatch button.auto { width: auto; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--t2); background: rgba(255, 255, 255, .07); }
 .eswatch .act { box-shadow: 0 0 0 2px #1c1c20, 0 0 0 4px #fff; }
 .esize { display: flex; align-items: center; gap: 10px; }
 .esize .erange { flex: 1; min-width: 0; }
@@ -9607,6 +9623,11 @@ class GfcEditor extends HTMLElement {
     if (tool === 'devices' || (tool === 'rooms' && sel?.t === 'room' && !sel.quiet && !sel.fresh && !this._showUl() && !this._multiOn())) c.rooms.forEach((r, i) => {
       const b = (tool === 'devices' || sel.i === i) && this._labelBox(i);
       if (b) html += `<div class="elab" data-k="lab" data-i="${i}" style="${pxBox([b[0] - 5, b[1] - 3, b[2] + 5, b[3] + 3])}" title="${esc(t('ed_labelDrag'))}"></div>`;
+      // the icons on its floor (the first one only beside a name – alone it is the label itself)
+      if (tool === 'devices' || sel.i === i) for (const n of this._markKeys(r)) {
+        const q = this._labelBox(i, n);
+        if (q) html += `<div class="elab" data-k="lab" data-i="${i}" data-n="${n}" style="${pxBox(q)}" title="${esc(t('ed_iconDrag'))}"></div>`;
+      }
     });
     // device markers: exactly over the buttons the live card shows in its current layer (tap → settings) –
     // none while the plan itself is built
@@ -9856,8 +9877,8 @@ class GfcEditor extends HTMLElement {
       return;
     }
     if (k === 'lab') {
-      const i = +el.dataset.i, b = this._labelBox(i);
-      this._d = { ...base, mode: 'move-lab', i, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
+      const i = +el.dataset.i, n = el.dataset.n, b = this._labelBox(i, n);
+      this._d = { ...base, mode: 'move-lab', i, n, orig: b ? this._unP((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : p };
       return;
     }
     if (k === 'mk') {
@@ -9990,7 +10011,7 @@ class GfcEditor extends HTMLElement {
       if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
       if (this._s.t === 'door') c.door.at = n; else if (this._s.t === 'dock') c.vacuum.dock = n; else c.entities[this._s.i].at = n;
     } else if (d.mode === 'move-lab') {
-      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey);
+      this._moveLabel(d.i, [d.orig[0] + dx, d.orig[1] + dy], e.altKey, d.n);
     } else if (d.mode === 'move-wid') {
       // in the view's own plan (a phone's may be turned)
       const q = this._pt(e, true), o = d.orig, w = o[2] - o[0], h = o[3] - o[1], rd = (v) => Math.round(v / ED_GRID) * ED_GRID;
@@ -10053,7 +10074,7 @@ class GfcEditor extends HTMLElement {
     if (d.mode === 'move-group' && !d.moved) { if (this._multiMode) this._toggleMulti(d.toggle); return; }
     // a tap on furniture / a window / a device: its settings
     if (!d.moved && d.tap && this._s?.quiet) { this._s = { ...this._s, quiet: false }; this._draw(); this._panel(); return; }
-    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) this._select({ t: 'room', i: d.i }, 'rooms'); return; }
+    if (d.mode === 'move-lab' && !d.moved) { if (!cancel) { if (d.n != null) this._ricSel = { id: this._c.rooms[d.i]?.id, n: d.n === 'm' ? -1 : +d.n }; this._select({ t: 'room', i: d.i }, 'rooms'); } return; }
     if (d.mode === 'measure' && !cancel) { this._measureClick(this._pt(e)); return; }
     if (d.mode === 'draw') {
       const R = this._drawRect;
@@ -10617,7 +10638,7 @@ function cleanConfig(c0) {
   if (c.mobile && !Object.keys(c.mobile).length) delete c.mobile;
   if (Array.isArray(c.layers) && !c.layers.length) delete c.layers;
   if (Array.isArray(c.tiles) && !c.tiles.length) delete c.tiles;
-  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.helpers?.length) delete r.helpers; }
+  for (const r of c.rooms || []) { if (!r.parts?.length) delete r.parts; if (!r.furniture?.length) delete r.furniture; if (!r.area) delete r.area; if (!r.label || r.label === 'top') delete r.label; if (!r.icons?.length) delete r.icons; if (!r.helpers?.length) delete r.helpers; }
   if (c.underlay) { c.underlay = { ...c.underlay }; if (String(c.underlay.image || '').startsWith('data:')) delete c.underlay.image; }
   // key order like in the docs
   const order = ['type', 'language', 'title', 'rooms', 'windows', 'doors', 'entrance', 'entities', 'layers', 'door', 'vacuum', 'weather', 'indoor', 'tiles', 'widgets', 'modes_label', 'layout', 'fit', 'mobile', 'scale', 'underlay'];
@@ -11778,27 +11799,70 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_mdiHelp'))}</p>`));
   },
 
-  /* a symbol for the room – beside its name or instead of it */
+  /* symbols for the room: the first one beside its name or instead of it, more of them on its floor */
   _roomIconFields(I, r) {
-    const setIcon = (v) => this._change(() => { if (v) r.icon = v; else { delete r.icon; delete r.label_mode; } }, { keepSel: true });
-    const inp = this._inp(r.icon || '', () => {}, { placeholder: 'mdi:sofa' });
+    const more = Array.isArray(r.icons) ? r.icons : [];
+    let n = this._ricSel?.id === r.id ? this._ricSel.n : -1;
+    if (!more[n]) n = -1;
+    const x = more[n], keep = { keepSel: true }, pick = (k) => { this._ricSel = { id: r.id, n: k }; };
+    // which one: the first, the others, a new one
+    const row = mk('div', 'echips');
+    const tab = (k, ic) => {
+      const b = mk('button', `echip${k === n ? ' act' : ''}`, `${ic ? this._iconHtml(ic) : ''}<span>${k + 2}</span>`);
+      b.setAttribute('aria-pressed', String(k === n));
+      b.addEventListener('click', () => { pick(k); this._panel(); });
+      row.append(b);
+    };
+    if (r.icon || more.length) {
+      tab(-1, r.icon);
+      more.forEach((k, m) => tab(m, k.icon));
+      const add = mk('button', 'echip', `<span>+ ${esc(t('ed_iconAdd'))}</span>`);
+      add.addEventListener('click', () => this._change(() => {
+        // a free place: beside the ones that are there
+        const spots = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.75, 0.25], [0.25, 0.75]];
+        const used = [r.label, r.icon_at, ...more.map((k) => k.at)].filter((p) => Array.isArray(p));
+        const far = (p) => Math.min(9, ...used.map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])));
+        const at = spots.slice(r.icon && !used.length ? 1 : 0).sort((a, b) => far(b) - far(a))[0];
+        r.icons = [...more, { icon: r.icon || 'sofa', at }];
+        pick(more.length);
+      }, keep));
+      row.append(add);
+      I.append(this._fieldEl(t('ed_roomIcons'), row));
+    }
+    const cur = (x ? x.icon : r.icon) || '';
+    const drop = () => { r.icons = more.filter((k) => k !== x); if (!r.icons.length) delete r.icons; pick(-1); };
+    const setIcon = (v) => this._change(() => {
+      if (x) { if (v) x.icon = v; else drop(); return; }
+      if (v) r.icon = v; else for (const k of ['icon', 'label_mode', 'icon_at', 'icon_rotation', 'icon_color']) delete r[k];
+    }, keep);
+    const inp = this._inp(cur, () => {}, { placeholder: 'mdi:sofa' });
     inp.addEventListener('change', () => setIcon(inp.value.trim()));
     I.append(this._fieldEl(t('ed_roomIcon'), inp));
     const chips = mk('div', 'echips');
     chips.style.marginTop = '8px';
     for (const k of ROOM_ICONS) {
-      const b = mk('button', `echip${r.icon === k ? ' done' : ''}`, icon(k));
+      const b = mk('button', `echip${cur === k ? ' done' : ''}`, icon(k));
       b.title = k;
-      b.addEventListener('click', () => setIcon(r.icon === k ? '' : k));
+      b.addEventListener('click', () => { if (x && cur === k) return; setIcon(cur === k ? '' : k); });
       chips.append(b);
     }
     I.append(chips);
     I.append(this._el(`<p class="small">${esc(t('ed_roomIconHelp'))}</p>`));
-    if (r.icon) {
+    if (r.icon && !x) {
       const v = ['icon', 'name'].includes(r.label_mode) ? r.label_mode : 'both';
       I.append(this._fieldEl(t('ed_roomShow'), this._segEl([['name', t('ed_show_name')], ['icon', t('ed_show_icon')], ['both', t('ed_show_both')]], v,
-        (x) => this._change(() => { if (x === 'both') delete r.label_mode; else r.label_mode = x; }, { keepSel: true }))));
+        (y) => this._change(() => { if (y === 'both') delete r.label_mode; else r.label_mode = y; }, keep))));
     }
+    if (!x && (!r.icon || r.label_mode === 'name')) return;
+    this._sizeField(I, t('ed_iconSize'), x || r, x ? 'size' : 'icon_size', sizeOf(this._c.icon_size));
+    this._rotField(I, x || r, x ? 'rotation' : 'icon_rotation');
+    this._colorField(I, t('ed_iconColor'), x || r, x ? 'color' : 'icon_color', '', t('ed_colorAuto'));
+    if (x) {
+      const b = this._btn(`${icon('close')}<span>${esc(t('ed_iconRemove'))}</span>`, 'wide', () => this._change(drop, keep));
+      b.style.margin = '4px 0 10px';
+      I.append(b);
+    }
+    I.append(this._el(`<p class="small">${esc(t('ed_iconsHelp'))}</p>`));
   },
 
   /* a built-in tile switched off from its own settings (on again under Tiles) */
@@ -12454,6 +12518,7 @@ function readPlanData(o) {
     if (r.area) room.area = String(r.area);
     if ((labelPos(r.label) && r.label !== 'top') || labelAt(r, rect)) room.label = r.label;
     for (const k of ['label_size', 'icon_size']) if (+r[k] > 0) room[k] = +r[k];
+    for (const k of ['icon', 'label_mode', 'icon_rotation', 'icon_color', 'icon_at', 'icons']) if (r[k] != null) room[k] = r[k];
     const furn = (Array.isArray(r.furniture) ? r.furniture : []).map((f) => (normFurn(f) ? f : null)).filter(Boolean);
     if (furn.length) room.furniture = furn;
     return room;
@@ -13946,10 +14011,59 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._fieldEl(label, box));
   },
 
+  /* a slider for an angle in `o[key]` (degrees, 0 = upright); the number beside it turns it upright again */
+  _rotField(I, o, key) {
+    const box = mk('div', 'esize'), rg = mk('input', 'erange'), b = mk('button');
+    rg.type = 'range'; rg.min = '-180'; rg.max = '180'; rg.step = '5';
+    rg.setAttribute('aria-label', t('ed_iconRot'));
+    b.title = t('ed_sizeReset');
+    const show = () => { const v = rotDeg(o[key]), s = v > 180 ? v - 360 : v; rg.value = String(s); b.textContent = `${s}°`.replace('-', '−'); b.classList.toggle('own', !!s); };
+    let snapped = false;
+    rg.addEventListener('input', () => {
+      if (!snapped) { this._snap(); snapped = true; }
+      if (+rg.value) o[key] = +rg.value; else delete o[key];
+      const s = +rg.value; b.textContent = `${s}°`.replace('-', '−'); b.classList.toggle('own', !!s);
+      this._draw();
+    });
+    rg.addEventListener('change', () => { snapped = false; });
+    b.addEventListener('click', () => { if (o[key] != null) { this._change(() => { delete o[key]; }, { keepSel: true, panel: false }); show(); } });
+    show();
+    box.append(rg, b);
+    I.append(this._fieldEl(t('ed_iconRot'), box));
+  },
+  /* a color in `o[key]`: the usual one (`dflt`: a color, or '' with its name `auto`), the swatches or any other */
+  _colorField(I, label, o, key, dflt, auto) {
+    const cur = hexCol(o[key]) || dflt, row = mk('div', 'eswatch');
+    const set = (v) => this._change(() => { if (v === dflt) delete o[key]; else o[key] = v; }, { keepSel: true });
+    if (!dflt) {
+      const b = mk('button', cur ? 'auto' : 'auto act', `<span>${esc(auto)}</span>`);
+      b.addEventListener('click', () => set(''));
+      row.append(b);
+    }
+    for (const col of ROOM_ICON_COLORS) {
+      const b = mk('button', col === cur ? 'act' : '');
+      b.style.background = col;
+      b.setAttribute('aria-label', col);
+      b.addEventListener('click', () => set(col));
+      row.append(b);
+    }
+    const own = mk('input');
+    own.type = 'color'; own.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#8e8e93';
+    own.className = !cur || ROOM_ICON_COLORS.includes(cur) ? '' : 'act';
+    own.setAttribute('aria-label', label);
+    own.addEventListener('change', () => set(own.value));
+    row.append(own);
+    I.append(this._fieldEl(label, row));
+  },
+
   /* where the live card shows a room's name and icon (without the line under them) */
-  _labelBox(i) {
+  _labelBox(i, n) {
+    if (n != null) {
+      const id = this._card?._M?.rooms[i]?.id;
+      return id == null ? null : this._cardBox(this._card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rwm[data-n="${CSS.escape(String(n))}"]`));
+    }
     const card = this._card, id = card?._M?.rooms[i]?.id, el = id != null && card.shadowRoot?.querySelector(`.room[data-room="${CSS.escape(id)}"] .rl b`)
-      , mark = el && !el.textContent && el.closest('.room').querySelector('.rwm');
+      , mark = el && !el.textContent && el.closest('.room').querySelector('.rwm[data-n="m"]');
     if (mark) { const b = this._cardBox(mark); return b && b[3] > b[1] ? b : null; }
     if (!el) return null;
     const q = document.createRange();
@@ -13958,12 +14072,18 @@ Object.assign(GfcEditor.prototype, {
     return b && b[3] > b[1] ? b : null;
   },
   /* the middle of a room's name to a point of the plan; it snaps to the middle of the room and to buttons (⌥ / Alt: freely) */
-  _moveLabel(i, pt, free) {
+  /* the icons of a room with a place of their own ('m': the first one, beside a name) */
+  _markKeys(r) {
+    const both = r.icon && r.label_mode !== 'icon' && r.label_mode !== 'name' && String(r.name ?? '').trim() && roomIconStyle(this._c) === 'watermark';
+    return [...(both ? ['m'] : []), ...(r.icons || []).map((_, n) => n)];
+  },
+  _moveLabel(i, pt, free, n) {
     const r = this._c.rooms[i], R = r.rect, B = bboxOf([R, ...(r.parts || [])]);
     const raw = [clamp(pt[0], B[0], B[2]), clamp(pt[1], B[1], B[3])], sn = free ? null : this._mkSnap(raw);
     if (sn) this._guides = { x: sn.x != null ? [sn.x] : [], y: sn.y != null ? [sn.y] : [] };
     const f = (v, a, b) => +((v - a) / (b - a)).toFixed(3);
-    r.label = [f(sn?.x ?? raw[0], R[0], R[2]), f(sn?.y ?? raw[1], R[1], R[3])];
+    const at = [f(sn?.x ?? raw[0], R[0], R[2]), f(sn?.y ?? raw[1], R[1], R[3])];
+    if (n == null) r.label = at; else if (n === 'm') r.icon_at = at; else if (r.icons?.[n]) r.icons[n].at = at;
   },
 
   /* the room's name / icon: one of nine places as seen in this view (a turned phone plan turns them), and sizes */
@@ -13988,7 +14108,6 @@ Object.assign(GfcEditor.prototype, {
     I.append(this._el(`<p class="small">${esc(t('ed_labelPosHelp'))}</p>`));
     if (dir) I.append(this._el(`<p class="small">${esc(t('ed_labelPosTurned'))}</p>`));
     if (!only) this._sizeField(I, t('ed_labelSize'), r, 'label_size', sizeOf(c.label_size));
-    if (r.icon && r.label_mode !== 'name') this._sizeField(I, t('ed_iconSize'), r, 'icon_size', sizeOf(c.icon_size));
     I.append(this._el(`<p class="small">${esc(t('ed_sizeRoomHelp'))}</p>`));
   },
 
@@ -14003,34 +14122,23 @@ Object.assign(GfcEditor.prototype, {
 
 /* The look of the room icons, so they are not mistaken for the round buttons of the lights and devices */
 Object.assign(STR.en, {
+  ed_roomIcons: 'Icons in this room', ed_iconAdd: 'Add icon', ed_iconRemove: 'Remove this icon', ed_iconRot: 'Rotation', ed_iconColor: 'Color', ed_colorAuto: 'As in settings', ed_ricGray: 'Gray', ed_iconDrag: 'Drag to move the icon · tap for its settings',
+  ed_iconsHelp: 'Add as many as you like and drag each one on the plan. Added icons lie on the floor of the room, behind lights and devices. The color for all rooms: Settings.',
   ed_ricLook: 'Look of room icons', ed_ric_sign: 'Sign', ed_ric_color: 'Color', ed_ric_plain: 'Plain', ed_ric_watermark: 'Background', ed_ricColor: 'Color of room icons',
-  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before. Background: large and gray on the floor of the room, behind its lights and devices.',
+  ed_ricHelp: 'Sign: a square colored sign, so a room icon is not mistaken for a round light button. Color: only the icon is colored. Plain: white or black, as before. Background: large and gray, or in a color, on the floor of the room, behind its lights and devices.',
 });
 Object.assign(STR.de, {
+  ed_roomIcons: 'Symbole in diesem Raum', ed_iconAdd: 'Symbol dazu', ed_iconRemove: 'Dieses Symbol entfernen', ed_iconRot: 'Drehung', ed_iconColor: 'Farbe', ed_colorAuto: 'Wie eingestellt', ed_ricGray: 'Grau', ed_iconDrag: 'Ziehen = Symbol verschieben · antippen = Einstellungen',
+  ed_iconsHelp: 'Beliebig viele, jedes lässt sich auf dem Plan ziehen. Weitere Symbole liegen auf dem Boden des Raums, hinter Lichtern und Geräten. Die Farbe für alle Räume: Einstellungen.',
   ed_ricLook: 'Aussehen der Raumsymbole', ed_ric_sign: 'Schild', ed_ric_color: 'Farbig', ed_ric_plain: 'Schlicht', ed_ric_watermark: 'Hintergrund', ed_ricColor: 'Farbe der Raumsymbole',
-  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher. Hintergrund: groß und grau auf dem Boden des Raums, hinter Lichtern und Geräten.',
+  ed_ricHelp: 'Schild: ein eckiges farbiges Schild, damit ein Raumsymbol nicht wie ein runder Lichtknopf aussieht. Farbig: nur das Symbol ist farbig. Schlicht: weiß oder schwarz wie bisher. Hintergrund: groß und grau oder farbig auf dem Boden des Raums, hinter Lichtern und Geräten.',
 });
 Object.assign(GfcEditor.prototype, {
   _roomIconLook(I, c) {
-    const look = roomIconStyle(c), cur = c.room_icon_color || ROOM_ICON_COLORS[0];
+    const look = roomIconStyle(c);
     I.append(this._fieldEl(t('ed_ricLook'), this._segEl(ROOM_ICON_STYLES.map((k) => [k, t(`ed_ric_${k}`)]), look, (v) => this._change(() => { if (v === ROOM_ICON_STYLES[0]) delete c.room_icon_style; else c.room_icon_style = v; }))));
-    if (look === 'sign' || look === 'color') {
-      const row = mk('div', 'eswatch');
-      for (const col of ROOM_ICON_COLORS) {
-        const b = mk('button', col === cur ? 'act' : '');
-        b.style.background = col;
-        b.setAttribute('aria-label', col);
-        b.addEventListener('click', () => this._change(() => { if (col === ROOM_ICON_COLORS[0]) delete c.room_icon_color; else c.room_icon_color = col; }));
-        row.append(b);
-      }
-      const own = mk('input');
-      own.type = 'color'; own.value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : ROOM_ICON_COLORS[0];
-      own.className = ROOM_ICON_COLORS.includes(cur) ? '' : 'act';
-      own.setAttribute('aria-label', t('ed_ricColor'));
-      own.addEventListener('change', () => this._change(() => { c.room_icon_color = own.value; }));
-      row.append(own);
-      I.append(this._fieldEl(t('ed_ricColor'), row));
-    }
+    if (look === 'watermark') this._colorField(I, t('ed_ricColor'), c, 'room_icon_color', '', t('ed_ricGray'));
+    else if (look !== 'plain') this._colorField(I, t('ed_ricColor'), c, 'room_icon_color', ROOM_ICON_COLORS[0]);
     I.append(this._el(`<p class="small">${esc(t('ed_ricHelp'))}</p>`));
   },
 });

@@ -298,13 +298,17 @@ class GlassFloorplanCard extends HTMLElement {
       }).join('');
       const sh = this._shapeOf(r);
       const wm = r.lm !== 'name' && roomIconStyle(M.cfg) === 'watermark';
-      const ric = r.lm !== 'name' && !wm ? `<i class="rli">${this._iconHtml(r.icon)}</i>` : '';
+      const ric = r.lm !== 'name' && !wm ? `<i class="rli"${r.ir ? ` style="--ir:${r.ir}deg"` : ''}>${this._iconHtml(r.icon)}</i>` : '';
       // the name's place and the sizes of name and icon, where they are not the usual ones
       const [px, py] = r.pos || [], lp = r.pos ? ` lp${px < 0 ? ' ll' : px > 0 ? ' lr' : ''}${py < 0 ? ' lu' : ''}` : r.at ? ' lf' : '';
       const fl = ['flex-start', 'center', 'flex-end'];
-      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '');
-      const mid = r.lm === 'icon' && r.at ? r.at : r.lm === 'icon' && r.pos ? [r.main[px < 0 ? 0 : 2], r.main[py < 0 ? 1 : 3]].map((v, i) => ([px, py][i] ? v : (r.main[i] + r.main[i + 2]) / 2)) : center(r.main);
-      const mark = wm ? `<div class="rwm" style="--wx:${((mid[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--wy:${((mid[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}">${this._iconHtml(r.icon)}</div>` : '';
+      const ls = (r.pos ? `;--lay:${fl[py + 1]};--lah:${fl[px + 1]};--lta:${['left', 'center', 'right'][px + 1]}` : '') + (r.at ? `;--fx:${((r.at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--fy:${((r.at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)}` : '') + (r.nf !== 1 ? `;--nf:${r.nf}` : '') + (r.ri !== 1 ? `;--ri:${r.ri}` : '') + (r.ic ? `;${roomIconVars({ room_icon_color: r.ic })}` : '');
+      const mid = r.lm === 'both' && r.iat ? r.iat : r.lm === 'icon' && r.at ? r.at : r.lm === 'icon' && r.pos ? [r.main[px < 0 ? 0 : 2], r.main[py < 0 ? 1 : 3]].map((v, i) => ([px, py][i] ? v : (r.main[i] + r.main[i + 2]) / 2)) : center(r.main);
+      const markEl = (n, ic, at, k, rot, own) => {
+        const col = markColor(M.cfg, own);
+        return `<div class="rwm${col ? ' col' : ''}" data-n="${n}" style="--wx:${((at[0] - r.r[0]) / (r.r[2] - r.r[0])).toFixed(4)};--wy:${((at[1] - r.r[1]) / (r.r[3] - r.r[1])).toFixed(4)};--ri:${k}${rot ? `;--ir:${rot}deg` : ''}${col ? `;--wc:${col}` : ''}">${this._iconHtml(ic)}</div>`;
+      };
+      const mark = (wm ? markEl('m', r.icon, mid, r.ri, r.ir, r.ic) : '') + r.marks.map((x) => markEl(x.n, x.icon, x.at, x.k, x.rot, x.color)).join('');
       return `<div class="room${lp}${sh ? ' shape' : ''}${r.lm === 'icon' ? ' ico' : r.lm === 'both' ? ' bo' : ''}" data-room="${esc(r.id)}" style="${G.tile(r.r)}${sh ? sh.style : ''}${ls}" role="button" tabindex="0" aria-label="${esc(r.name)}">
         <div class="ctint"></div><div class="ri"><div class="rgl">${day}${glows}</div>${furn}</div>${sh ? sh.svg : ''}${mark}<div class="rl"><b>${ric}${r.lm === 'icon' ? '' : `<em class="rn">${esc(r.name)}</em>`}</b><span></span></div><div class="badge"></div></div>`;
     }).join('');

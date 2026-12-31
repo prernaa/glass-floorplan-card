@@ -189,6 +189,8 @@ dialog.ed[open] { display: block; }
 .erange { width: 100%; accent-color: #fff; }
 .eswatch { display: flex; gap: 8px; align-items: center; }
 .eswatch button, .eswatch input { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; cursor: pointer; box-sizing: border-box; background: none; }
+.eswatch { flex-wrap: wrap; }
+.eswatch button.auto { width: auto; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--t2); background: rgba(255, 255, 255, .07); }
 .eswatch .act { box-shadow: 0 0 0 2px #1c1c20, 0 0 0 4px #fff; }
 .esize { display: flex; align-items: center; gap: 10px; }
 .esize .erange { flex: 1; min-width: 0; }
