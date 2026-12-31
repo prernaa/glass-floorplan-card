@@ -163,7 +163,7 @@ Object.assign(GlassFloorplanCard.prototype, {
     pu = u / D;
     const sw = S.w * pu, sh = S.h * pu, sx = Math.round((W - sw) / 2);
     const gTop = Math.round(sy + sh + 8 + (rowH ? rowH + 10 : 0));
-    this._wxPlace(sx + (B[0] - S.x) * pu + 13 * u, sy + (B[1] - S.y) * pu + 13 * u);
+    this._wxPlace(sx - S.x * pu, pu);
     const H = Math.max(among ? 0 : avail, gTop + gH + tabsH);
     if (this._h !== H) { this._h = H; this.style.height = `${H}px`; }
     const s = this._root.style;
